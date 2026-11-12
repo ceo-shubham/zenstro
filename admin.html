@@ -2146,8 +2146,8 @@
             if (!storageState.loaded) {
               fetchStorageData();
             }
-          } else if (!showcaseState.loaded) {
-            fetchShowcaseData();
+          } else if (tabName === 'github' || tabName === 'cloudflare') {
+            if (!showcaseState.loaded) fetchShowcaseData();
           }
         } else {
           if (filterTopicEl) filterTopicEl.style.display = '';
@@ -4803,7 +4803,6 @@
       // Startup: 4. Cloudflare KV sync and continuous polling
       syncWithCloudflare();
       setInterval(syncWithCloudflare, 25000);
-    })();
 
       // ============ TAB: MANAGED CLIENT PORTALS (DYNAMIC + PROVISIONING) ============
       let cachedClientsList = null;
@@ -4833,7 +4832,17 @@
         const bulkBar = document.getElementById('bulk-actions-bar');
         if (bulkBar) bulkBar.style.display = 'none';
 
+        if (!cachedClientsList && listEl) {
+          listEl.innerHTML = `
+            <div style="padding:48px 24px; text-align:center; color:#71717a;">
+              <div style="display:inline-block; width:26px; height:26px; border:2.5px solid #e4e4e7; border-top-color:#2563eb; border-radius:50%; animation:spin 0.8s linear infinite;"></div>
+              <div style="margin-top:12px; font-size:13px; font-weight:600; color:#374151;">Loading client workspaces…</div>
+            </div>
+          `;
+        }
+
         const clients = await fetchClientsList();
+        if (currentTab !== 'clients') return;
 
         let filtered = clients;
         if (searchFilter) {
@@ -5122,6 +5131,12 @@
           alert('Network error while deleting client.');
         }
       };
+      window.renderClientsTab = renderClientsTab;
+      window.fetchClientsList = fetchClientsList;
+
+      // Startup: 5. Fetch Clients List count
+      fetchClientsList();
+    })();
     </script>
 </body>
 </html>
