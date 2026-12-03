@@ -1912,7 +1912,7 @@
         padding: 8px 10px;
         gap: 6px;
         display: grid !important;
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: minmax(0, 1fr) auto;
       }
       .portal-domain-bar:empty,
       .portal-domain-bar[style*="display: none"] {
@@ -1922,17 +1922,13 @@
         width: 100%;
         min-width: 0;
       }
-      #portal-domain-group {
+      #portal-receiving-group {
         grid-column: 1;
         grid-row: 1;
       }
       #portal-sort-group {
         grid-column: 2;
         grid-row: 1;
-      }
-      #portal-receiving-group {
-        grid-column: 1 / -1;
-        grid-row: 2;
       }
       .portal-filter-label {
         display: none;
@@ -2499,16 +2495,8 @@
         </div>
       </div>
 
-      <!-- ZENSTRO Domain & Receiving Filter Strip -->
+      <!-- ZENSTRO Receiving & Sort Filter Strip -->
       <div class="portal-domain-bar" id="portal-domain-bar">
-        <div class="portal-filter-group" id="portal-domain-group" style="display:none;">
-          <span class="portal-filter-label">Domain:</span>
-          <select id="portal-domain-select" class="portal-filter-select" onchange="setPortalDomainFilter(this.value)" title="Filter .in and .space domains">
-            <option value="all">All Domains (.in &amp; .space)</option>
-            <option value=".space">zenstro.space (.space)</option>
-            <option value=".in">zenstro.in (.in)</option>
-          </select>
-        </div>
         <div class="portal-filter-group" id="portal-receiving-group">
           <span class="portal-filter-label">Receiving:</span>
           <select id="portal-receiving-select" class="portal-filter-select" onchange="setPortalReceivingFilter(this.value)" title="Filter receiving mailbox">
@@ -2521,12 +2509,10 @@
             <option value="other">Catch-All</option>
           </select>
         </div>
-        <div class="portal-filter-group" id="portal-sort-group" style="display:none;">
-          <select id="portal-domain-sort" class="portal-filter-select" onchange="setPortalSortMode(this.value)" title="Sort all .in and .space domains">
+        <div class="portal-filter-group" id="portal-sort-group">
+          <select id="portal-domain-sort" class="portal-filter-select" onchange="setPortalSortMode(this.value)" title="Sort messages by date">
             <option value="date_desc">Sort: Newest</option>
             <option value="date_asc">Sort: Oldest</option>
-            <option value="domain_in_first">Sort: .in First</option>
-            <option value="domain_space_first">Sort: .space First</option>
           </select>
         </div>
       </div>
@@ -2913,7 +2899,7 @@
             info: { badge: "ceo@", snippet: "Executive & partnership requests" }
           },
           readerTo: "to admin@zenstro.space",
-          emptyNotice: "Messages sent to *@zenstro.space" + (isSoleOwner ? " or *@zenstro.in" : "") + " will appear here in real time."
+          emptyNotice: "Messages sent to *@zenstro.space will appear here in real time."
         },
         'zenstro-in': {
           name: "ZENSTRO (.in)",
@@ -2935,19 +2921,9 @@
             info: { badge: "ceo@", snippet: "Executive & partnership requests" }
           },
           readerTo: "to ceo@zenstro.in",
-          emptyNotice: "Messages sent to *@zenstro.in (and *@zenstro.space) will appear here in real time."
+          emptyNotice: "Messages sent to *@zenstro.in will appear here in real time."
         }
       };
-
-      // If sole owner is in zenstro / zenstro-in, allow sending from both .space and .in in Compose
-      if (isSoleOwner && isZenstroWorkspace) {
-        const combinedFrom = [
-          ...CLIENT_WORKSPACES.zenstro.fromOptions,
-          ...CLIENT_WORKSPACES['zenstro-in'].fromOptions
-        ];
-        CLIENT_WORKSPACES.zenstro.fromOptions = combinedFrom;
-        CLIENT_WORKSPACES['zenstro-in'].fromOptions = combinedFrom;
-      }
 
       // Dynamic fallback for custom provisioned clients
       if (!CLIENT_WORKSPACES[clientId]) {
@@ -3273,14 +3249,12 @@
 
       function syncPortalFilterBarVisibility() {
         const bar = document.getElementById('portal-domain-bar');
-        const domGrp = document.getElementById('portal-domain-group');
         const recGrp = document.getElementById('portal-receiving-group');
         const sortGrp = document.getElementById('portal-sort-group');
         if (!bar) return;
         const showBar = isZenstroWorkspace && (currentFolder === 'inbox' || currentFolder === 'sent');
         bar.style.display = showBar ? 'flex' : 'none';
-        if (domGrp) domGrp.style.display = (showBar && isSoleOwner) ? 'flex' : 'none';
-        if (sortGrp) sortGrp.style.display = (showBar && isSoleOwner) ? 'flex' : 'none';
+        if (sortGrp) sortGrp.style.display = showBar ? 'flex' : 'none';
         if (recGrp) recGrp.style.display = (showBar && currentFolder === 'inbox') ? 'flex' : 'none';
       }
 
@@ -3515,9 +3489,12 @@
         const cIn = JSON.parse(localStorage.getItem('zenstro_cache_inbox_' + clientId) || '[]');
         const cOut = JSON.parse(localStorage.getItem('zenstro_cache_sent_' + clientId) || '[]');
         const cTr = JSON.parse(localStorage.getItem('zenstro_cache_trash_' + clientId) || '[]');
-        if (Array.isArray(cIn) && cIn.length) allInboxEmails = cIn;
+        const filterForPanel = (arr) => clientId === 'zenstro-in'
+          ? (isSoleOwner ? arr.filter(e => isZenstroInItem(e)) : [])
+          : arr.filter(e => !isZenstroInItem(e));
+        if (Array.isArray(cIn) && cIn.length) allInboxEmails = filterForPanel(cIn);
         else allInboxEmails = [];
-        if (Array.isArray(cOut) && cOut.length) allSentEmails = cOut;
+        if (Array.isArray(cOut) && cOut.length) allSentEmails = filterForPanel(cOut);
         if (Array.isArray(cTr) && cTr.length) allTrashEmails = cTr;
         updateBadges();
       } catch (e) {}
@@ -3623,8 +3600,7 @@
 
         try {
           const syncParam = '&sync=true';
-          const domParam = (isSoleOwner && isZenstroWorkspace) ? '&includeDomains=all' : '';
-          const res = await fetch(`/api/client-hub?action=inbox&client=${clientId}${syncParam}${domParam}`, {
+          const res = await fetch(`/api/client-hub?action=inbox&client=${clientId}${syncParam}`, {
             headers: { 'X-Zenstro-User': currentUserEmail }
           });
           if (res.status === 401) {
@@ -3633,7 +3609,9 @@
           }
           const data = await res.json();
           if (data.success && Array.isArray(data.emails)) {
-            const safeEmails = isSoleOwner ? data.emails : data.emails.filter(e => !isZenstroInItem(e));
+            const safeEmails = clientId === 'zenstro-in'
+              ? (isSoleOwner ? data.emails.filter(e => isZenstroInItem(e)) : [])
+              : data.emails.filter(e => !isZenstroInItem(e));
             allInboxEmails = safeEmails;
             try { localStorage.setItem('zenstro_cache_inbox_' + clientId, JSON.stringify(allInboxEmails)); } catch (e) {}
             updateBadges();
@@ -4019,7 +3997,9 @@
         const pane = document.getElementById('email-table-pane');
         const rawList = getCurrentFolderList();
 
-        let filtered = isSoleOwner ? [...rawList] : rawList.filter(e => !isZenstroInItem(e));
+        let filtered = clientId === 'zenstro-in'
+          ? (isSoleOwner ? rawList.filter(e => isZenstroInItem(e)) : [])
+          : rawList.filter(e => !isZenstroInItem(e));
 
         // Category filter in inbox
         if (currentFolder === 'inbox' && currentCategory !== 'primary') {
@@ -4038,15 +4018,6 @@
             const target = `${currentCategory}@`;
             filtered = filtered.filter(e => String(e.to || '').toLowerCase().includes(target));
           }
-        }
-
-        // Domain filter (.in / .space) for ceo.shubhampathak@gmail.com
-        if (isSoleOwner && isZenstroWorkspace && portalDomainFilter !== 'all') {
-          filtered = filtered.filter(e => {
-            const d = extractPortalItemDomain(e, currentFolder === 'sent');
-            const joined = [d, e.to, e.recipientInbox, e.from].map(v => String(v || '').toLowerCase()).join(' ');
-            return portalDomainFilter === '.in' ? joined.includes('.in') : joined.includes('.space');
-          });
         }
 
         // Receiving mailbox filter (ceo@, contact@, admin@, support@, help@, Catch-All)
@@ -4082,21 +4053,11 @@
           );
         }
 
-        // Sort by date or domain (.in / .space)
+        // Sort by date
         if (isZenstroWorkspace) {
-          const preferFrom = currentFolder === 'sent';
           filtered.sort((a, b) => {
             const dA = new Date(a.createdAt || a.sentAt || a.deletedAt || 0);
             const dB = new Date(b.createdAt || b.sentAt || b.deletedAt || 0);
-            if (portalSortMode === 'domain_in_first' || portalSortMode === 'domain_space_first') {
-              const domA = extractPortalItemDomain(a, preferFrom);
-              const domB = extractPortalItemDomain(b, preferFrom);
-              const rank = d => portalSortMode === 'domain_in_first'
-                ? (d.endsWith('.in') ? 0 : (d.endsWith('.space') ? 1 : 2))
-                : (d.endsWith('.space') ? 0 : (d.endsWith('.in') ? 1 : 2));
-              const diff = rank(domA) - rank(domB);
-              if (diff !== 0) return diff;
-            }
             if (portalSortMode === 'date_asc') return dA - dB;
             return dB - dA;
           });
