@@ -11,6 +11,10 @@ window.ZENSTRO_CONFIG = {
     "ceo.shubhampathak@gmail.com",
     "parpita2008@gmail.com"
   ],
+
+  /* Sole Owner Email with exclusive access to zenstro.in and all-domain (.in + .space) controls */
+  soleOwnerEmail: "ceo.shubhampathak@gmail.com",
+  zenstroDomains: ["zenstro.space", "zenstro.in"],
  
   /* Google OAuth 2.0 Client ID for Google Identity Services */
   googleClientId: "193810371236-jli2ml7qh8qedqmat8o0hrms8uavhr6s.apps.googleusercontent.com",
@@ -57,10 +61,14 @@ window.ZENSTRO_CONFIG = {
       websiteUrl: "https://zenstro.space",
       logo: "logo.png",
       phone: "",
+      forwardFrom: "send@zenstro.space",
       businessEmails: [
+        "ceo@zenstro.space",
+        "contact@zenstro.space",
         "admin@zenstro.space",
-        "admin@mail.zenstro.space",
-        "ceo@zenstro.space"
+        "support@zenstro.space",
+        "help@zenstro.space",
+        "admin@mail.zenstro.space"
       ],
       authorizedEmails: [
         "official.zenstro@gmail.com",
@@ -68,6 +76,28 @@ window.ZENSTRO_CONFIG = {
         "ceo@zenstro.space",
         "ceo.shubhampathak@gmail.com",
         "parpita2008@gmail.com"
+      ]
+    },
+    {
+      id: "zenstro-in",
+      name: "ZENSTRO (.in)",
+      tagline: "Digital Engineering Studio · zenstro.in Mail & Domain Hub",
+      domain: "zenstro.in",
+      websiteUrl: "https://zenstro.in",
+      logo: "logo.png",
+      phone: "",
+      forwardFrom: "send@zenstro.in",
+      restrictedToSoleOwner: true,
+      businessEmails: [
+        "ceo@zenstro.in",
+        "contact@zenstro.in",
+        "admin@zenstro.in",
+        "support@zenstro.in",
+        "help@zenstro.in",
+        "admin@mail.zenstro.in"
+      ],
+      authorizedEmails: [
+        "ceo.shubhampathak@gmail.com"
       ]
     }
   ]

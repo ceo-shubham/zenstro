@@ -219,10 +219,13 @@
 
       function findClientForEmail(cleanEmail) {
         for (const client of REGISTERED_CLIENTS) {
+          if (client.restrictedToSoleOwner && cleanEmail !== SOLE_ADMIN_EMAIL) {
+            continue;
+          }
           if (Array.isArray(client.authorizedEmails) && client.authorizedEmails.map(e => e.toLowerCase()).includes(cleanEmail)) {
             return client;
           }
-          if (client.domain && cleanEmail.endsWith('@' + client.domain.toLowerCase())) {
+          if (!client.restrictedToSoleOwner && client.domain && cleanEmail.endsWith('@' + client.domain.toLowerCase())) {
             return client;
           }
         }
@@ -298,6 +301,13 @@
           const redirectParam = urlParams.get('redirect');
           const clientParam = urlParams.get('client');
           if (redirectParam === 'portal' && clientParam) {
+            if (clientParam.toLowerCase() === 'zenstro-in' && cleanEmail !== SOLE_ADMIN_EMAIL) {
+              showAlert('Only ceo.shubhampathak@gmail.com is authorized to access zenstro.in. Redirecting to Admin Console...', false);
+              setTimeout(() => {
+                window.location.href = 'admin.html';
+              }, 700);
+              return;
+            }
             showAlert(`Welcome, ${session.name}! Redirecting to ${clientParam} Client Portal...`, false);
             setTimeout(() => {
               window.location.href = `portal.html?client=${encodeURIComponent(clientParam)}`;

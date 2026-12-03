@@ -18,10 +18,32 @@ const SUPER_ADMIN_EMAILS = [
   'parpita2008@gmail.com'
 ];
 const SUPER_ADMIN_EMAIL = 'ceo.shubhampathak@gmail.com';
+const SOLE_OWNER_EMAIL = 'ceo.shubhampathak@gmail.com';
 
 function isSuperAdmin(email) {
   if (!email) return false;
   return SUPER_ADMIN_EMAILS.includes(String(email).trim().toLowerCase());
+}
+
+function isSoleOwner(email) {
+  if (!email) return false;
+  return String(email).trim().toLowerCase() === SOLE_OWNER_EMAIL;
+}
+
+function isExactZenstroIn(str) {
+  const s = String(str || '').trim().toLowerCase();
+  return s === 'zenstro.in' || s === 'mail.zenstro.in' || /@(?:mail.)?zenstro.in(?:|>|$)/.test(s);
+}
+
+function isZenstroInItem(item) {
+  if (!item) return false;
+  const toStr = Array.isArray(item.to) ? item.to.join(',') : (item.to || '');
+  return [toStr, item.recipientInbox, item.from, item.domain].some(isExactZenstroIn);
+}
+
+function extractDomainFromAddress(addr) {
+  const m = String(addr || '').toLowerCase().match(/@([a-z0-9.-]+)/);
+  return m ? m[1] : '';
 }
 
 // Built-in registered client configurations (No raw credentials checked into git)
@@ -67,16 +89,51 @@ const CLIENT_CONFIGS = {
     phoneRaw: '',
     displayDomain: 'zenstro.space',
     websiteUrl: 'https://zenstro.space',
+    logo: 'logo.png',
     allowedFromAddresses: [
+      { id: 'ceo', name: 'ZENSTRO CEO', email: 'ceo@zenstro.space' },
+      { id: 'contact', name: 'ZENSTRO Contact', email: 'contact@zenstro.space' },
       { id: 'official', name: 'ZENSTRO Official', email: 'admin@zenstro.space' },
-      { id: 'support', name: 'ZENSTRO Support', email: 'admin@mail.zenstro.space' },
-      { id: 'ceo', name: 'ZENSTRO Executive', email: 'ceo@zenstro.space' }
+      { id: 'support', name: 'ZENSTRO Support', email: 'support@zenstro.space' },
+      { id: 'help', name: 'ZENSTRO Helpdesk', email: 'help@zenstro.space' },
+      { id: 'mail', name: 'ZENSTRO Mail', email: 'admin@mail.zenstro.space' }
     ],
     defaultAuthorizedEmails: [
       'official.zenstro@gmail.com',
       'ceo.shubhampathak@gmail.com',
       'admin@zenstro.space',
       'ceo@zenstro.space'
+    ],
+    hosting: {
+      provider: 'Cloudflare Pages / Global Edge Network',
+      dns: 'Cloudflare Anycast DNS',
+      ssl: 'Enterprise Strict TLS 1.3 (Active)',
+      ddos: 'Layer 7 Cloudflare Shield Active',
+      status: 'Protected & Online',
+      uptime: '100.00%'
+    }
+  },
+  'zenstro-in': {
+    id: 'zenstro-in',
+    name: 'ZENSTRO (.in)',
+    tagline: 'Digital Engineering Studio · zenstro.in Mail & Domain Hub',
+    domain: 'zenstro.in',
+    phone: '',
+    phoneRaw: '',
+    displayDomain: 'zenstro.in',
+    websiteUrl: 'https://zenstro.in',
+    logo: 'logo.png',
+    restrictedToSoleOwner: true,
+    allowedFromAddresses: [
+      { id: 'ceo', name: 'ZENSTRO CEO', email: 'ceo@zenstro.in' },
+      { id: 'contact', name: 'ZENSTRO Contact', email: 'contact@zenstro.in' },
+      { id: 'official', name: 'ZENSTRO Official', email: 'admin@zenstro.in' },
+      { id: 'support', name: 'ZENSTRO Support', email: 'support@zenstro.in' },
+      { id: 'help', name: 'ZENSTRO Helpdesk', email: 'help@zenstro.in' },
+      { id: 'mail', name: 'ZENSTRO Mail', email: 'admin@mail.zenstro.in' }
+    ],
+    defaultAuthorizedEmails: [
+      'ceo.shubhampathak@gmail.com'
     ],
     hosting: {
       provider: 'Cloudflare Pages / Global Edge Network',
@@ -166,7 +223,8 @@ async function getFullClientConfig(env, clientId) {
 async function getAllClientsList(env) {
   const list = [
     { ...CLIENT_CONFIGS.easeyourfiling, isBuiltin: true },
-    { ...CLIENT_CONFIGS.zenstro, isBuiltin: true }
+    { ...CLIENT_CONFIGS.zenstro, isBuiltin: true },
+    { ...CLIENT_CONFIGS['zenstro-in'], isBuiltin: true }
   ];
 
   if (env && env.ZENSTRO_KV) {
@@ -199,6 +257,9 @@ async function getAllClientsList(env) {
 
 // Fetch dynamic authorized emails from KV merged with defaults
 async function getClientAuthorizedEmails(env, clientId, config) {
+  if (clientId === 'zenstro-in' || (config && config.restrictedToSoleOwner)) {
+    return [SOLE_OWNER_EMAIL];
+  }
   const base = [...config.defaultAuthorizedEmails, ...SUPER_ADMIN_EMAILS];
   if (!env || !env.ZENSTRO_KV) return base;
   try {
@@ -221,9 +282,12 @@ async function getClientAuthorizedEmails(env, clientId, config) {
 }
 
 // Validate access
-function isUserAuthorized(userEmail, authorizedList) {
+function isUserAuthorized(userEmail, authorizedList, clientId, config) {
   const clean = String(userEmail || '').trim().toLowerCase();
   if (!clean) return false;
+  if (clientId === 'zenstro-in' || (config && config.restrictedToSoleOwner)) {
+    return isSoleOwner(clean);
+  }
   if (isSuperAdmin(clean)) return true;
   return authorizedList.includes(clean);
 }
@@ -238,9 +302,10 @@ export async function onRequestGet(context) {
   // A. Public or Admin Action: List all available clients
   if (action === 'list_clients') {
     const all = await getAllClientsList(env);
+    const visible = all.filter(c => !c.restrictedToSoleOwner || isSoleOwner(requesterEmail));
     return new Response(JSON.stringify({
       success: true,
-      clients: all.map(c => ({
+      clients: visible.map(c => ({
         id: c.id,
         name: c.name,
         tagline: c.tagline || '',
@@ -268,12 +333,15 @@ export async function onRequestGet(context) {
     const all = await getAllClientsList(env);
     let matched = null;
     for (const c of all) {
+      if (c.restrictedToSoleOwner && !isSoleOwner(searchEmail)) {
+        continue;
+      }
       const auth = await getClientAuthorizedEmails(env, c.id, c);
       if (auth.map(e => e.toLowerCase()).includes(searchEmail)) {
         matched = c;
         break;
       }
-      if (c.domain && searchEmail.endsWith('@' + c.domain.toLowerCase())) {
+      if (!c.restrictedToSoleOwner && c.domain && searchEmail.endsWith('@' + c.domain.toLowerCase())) {
         matched = c;
         break;
       }
@@ -300,21 +368,29 @@ export async function onRequestGet(context) {
 
   // 1. PUBLIC/PROTECTED CONFIG METADATA
   if (action === 'config') {
+    if (config.restrictedToSoleOwner && !isSoleOwner(requesterEmail)) {
+      return new Response(JSON.stringify({ error: 'Forbidden: Only ceo.shubhampathak@gmail.com can access zenstro.in.' }), {
+        status: 403,
+        headers: CORS_HEADERS
+      });
+    }
     return new Response(JSON.stringify({
       id: config.id,
       name: config.name,
       tagline: config.tagline,
       domain: config.domain,
       websiteUrl: config.websiteUrl,
+      logo: config.logo || '',
       allowedFromAddresses: config.allowedFromAddresses,
       hosting: config.hosting,
       authorizedEmails: authorizedList.filter(e => !SUPER_ADMIN_EMAILS.includes(e)),
-      isSuperAdmin: isSuperAdmin(requesterEmail)
+      isSuperAdmin: isSuperAdmin(requesterEmail),
+      isSoleOwner: isSoleOwner(requesterEmail)
     }), { status: 200, headers: CORS_HEADERS });
   }
 
   // Strict Authorization check for all sensitive data endpoints
-  if (!requesterEmail || !isUserAuthorized(requesterEmail, authorizedList)) {
+  if (!requesterEmail || !isUserAuthorized(requesterEmail, authorizedList, clientId, config)) {
     return new Response(JSON.stringify({
       error: 'Unauthorized: Valid authenticated session required. Please sign in.',
       authenticated: false
@@ -327,6 +403,8 @@ export async function onRequestGet(context) {
   // 2. INBOX: FETCH RECEIVED EMAILS
   if (action === 'inbox') {
     let emails = [];
+    const includeDomains = (url.searchParams.get('includeDomains') || '').toLowerCase();
+    const allowAllZenstroDomains = isSoleOwner(requesterEmail) && (clientId === 'zenstro' || clientId === 'zenstro-in') && includeDomains === 'all';
 
     // A. Read from client's dedicated KV inbox
     if (env && env.ZENSTRO_KV) {
@@ -334,6 +412,20 @@ export async function onRequestGet(context) {
         const raw = await env.ZENSTRO_KV.get(`client_${clientId}_inbox`);
         if (raw) {
           emails = JSON.parse(raw);
+        }
+        if (allowAllZenstroDomains) {
+          const otherClientId = clientId === 'zenstro' ? 'zenstro-in' : 'zenstro';
+          const rawOther = await env.ZENSTRO_KV.get(`client_${otherClientId}_inbox`);
+          if (rawOther) {
+            const seen = new Set(emails.map(e => String(e.id || e.emailId)));
+            for (const item of JSON.parse(rawOther)) {
+              const k = String(item.id || item.emailId);
+              if (!seen.has(k)) {
+                seen.add(k);
+                emails.push(item);
+              }
+            }
+          }
         }
       } catch (e) {
         console.error('KV inbox read error:', e);
@@ -356,8 +448,11 @@ export async function onRequestGet(context) {
           let isMatch = false;
           if (clientId === 'easeyourfiling') {
             isMatch = itemTo.includes('easeyourfiling') || itemFrom.includes('easeyourfiling') || itemSubj.includes('easeyourfiling');
+          } else if (clientId === 'zenstro-in') {
+            isMatch = itemTo.includes('zenstro.in') || itemFrom.includes('zenstro.in') || (allowAllZenstroDomains && (itemTo.includes('zenstro.space') || itemFrom.includes('zenstro.space')));
           } else if (clientId === 'zenstro') {
-            isMatch = itemTo.includes('zenstro') || itemFrom.includes('zenstro') || itemSubj.includes('zenstro') || isSuperAdmin(requesterEmail);
+            const isSpaceOrGeneric = itemTo.includes('zenstro.space') || itemFrom.includes('zenstro.space') || ((itemTo.includes('zenstro') || itemSubj.includes('zenstro')) && !itemTo.includes('zenstro.in'));
+            isMatch = isSpaceOrGeneric || (allowAllZenstroDomains && (itemTo.includes('zenstro.in') || itemFrom.includes('zenstro.in')));
           } else {
             isMatch = itemTo.includes(config.domain) || itemFrom.includes(config.domain);
           }
@@ -371,6 +466,7 @@ export async function onRequestGet(context) {
                 emailId: item.emailId || item.id,
                 from: item.from || item.name || 'Unknown',
                 to: item.to || item.recipientInbox || `official@${config.domain}`,
+                domain: item.domain || extractDomainFromAddress(item.to || item.recipientInbox || config.domain),
                 subject: item.subject || '(No Subject)',
                 message: item.message || item.text || '',
                 htmlContent: item.html || item.htmlContent || null,
@@ -403,14 +499,29 @@ export async function onRequestGet(context) {
             const seen = new Set(emails.map(e => String(e.id || e.emailId)));
             for (const item of resendData.data) {
               const id = item.id || item.email_id;
-              if (id && !seen.has(String(id))) {
+              const itemTo = Array.isArray(item.to) ? item.to.join(', ') : (item.to || `official@${config.domain}`);
+              const lowerTo = itemTo.toLowerCase();
+              const lowerFrom = String(item.from || '').toLowerCase();
+
+              let matchesClient = false;
+              if (clientId === 'easeyourfiling') {
+                matchesClient = lowerTo.includes('easeyourfiling') || lowerFrom.includes('easeyourfiling');
+              } else if (clientId === 'zenstro-in') {
+                matchesClient = lowerTo.includes('zenstro.in') || (allowAllZenstroDomains && lowerTo.includes('zenstro.space'));
+              } else if (clientId === 'zenstro') {
+                matchesClient = lowerTo.includes('zenstro.space') || (allowAllZenstroDomains && lowerTo.includes('zenstro.in'));
+              } else {
+                matchesClient = lowerTo.includes(config.domain);
+              }
+
+              if (id && matchesClient && !seen.has(String(id))) {
                 seen.add(String(id));
-                const itemTo = Array.isArray(item.to) ? item.to.join(', ') : (item.to || `official@${config.domain}`);
                 emails.unshift({
                   id: id,
                   emailId: id,
                   from: item.from || 'Unknown Sender',
                   to: itemTo,
+                  domain: extractDomainFromAddress(itemTo) || config.domain,
                   subject: item.subject || '(No Subject)',
                   message: item.text || '',
                   htmlContent: item.html || null,
@@ -421,9 +532,15 @@ export async function onRequestGet(context) {
               }
             }
 
-            // Save synced emails to KV
+            // Save domain-matching synced emails to KV (never persist cross-domain items into another workspace)
             if (env && env.ZENSTRO_KV) {
-              await env.ZENSTRO_KV.put(`client_${clientId}_inbox`, JSON.stringify(emails.slice(0, 300)));
+              const ownDomainOnly = emails.filter(e => {
+                const d = (e.domain || extractDomainFromAddress(e.to || e.recipientInbox)).toLowerCase();
+                if (clientId === 'zenstro-in') return d.includes('zenstro.in');
+                if (clientId === 'zenstro') return !d.includes('zenstro.in');
+                return true;
+              });
+              await env.ZENSTRO_KV.put(`client_${clientId}_inbox`, JSON.stringify(ownDomainOnly.slice(0, 300)));
             }
           }
         }
@@ -432,10 +549,37 @@ export async function onRequestGet(context) {
       }
     }
 
-    // Sort newest first
-    emails.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+    // Ensure zenstro.in emails are strictly hidden from non-sole-owner accounts
+    if (!isSoleOwner(requesterEmail)) {
+      emails = emails.filter(e => !isZenstroInItem(e));
+    }
 
-    // Filter by specific inbox if requested (e.g. ?inbox=help@easeyourfiling.com)
+    // Filter by domain (.in / .space) if requested
+    const domainFilter = (url.searchParams.get('domain') || '').trim().toLowerCase();
+    if (domainFilter && domainFilter !== 'all') {
+      emails = emails.filter(e => {
+        const d = (e.domain || extractDomainFromAddress(e.to || e.recipientInbox)).toLowerCase();
+        return domainFilter.startsWith('.') ? d.endsWith(domainFilter) : d.includes(domainFilter);
+      });
+    }
+
+    // Sort newest first or by domain
+    const sortMode = (url.searchParams.get('sort') || 'date_desc').toLowerCase();
+    emails.sort((a, b) => {
+      if (sortMode === 'domain_in_first' || sortMode === 'domain_space_first') {
+        const da = (a.domain || extractDomainFromAddress(a.to || a.recipientInbox)).toLowerCase();
+        const db = (b.domain || extractDomainFromAddress(b.to || b.recipientInbox)).toLowerCase();
+        const rank = d => sortMode === 'domain_in_first'
+          ? (d.endsWith('.in') ? 0 : (d.endsWith('.space') ? 1 : 2))
+          : (d.endsWith('.space') ? 0 : (d.endsWith('.in') ? 1 : 2));
+        const diff = rank(da) - rank(db);
+        if (diff !== 0) return diff;
+      }
+      if (sortMode === 'date_asc') return new Date(a.createdAt || 0) - new Date(b.createdAt || 0);
+      return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+    });
+
+    // Filter by specific inbox if requested (e.g. ?filterTo=help@easeyourfiling.com)
     const filterTo = url.searchParams.get('filterTo');
     if (filterTo) {
       const cleanFilter = filterTo.toLowerCase();
@@ -656,7 +800,7 @@ export async function onRequestPost(context) {
     // Slug calculation
     let slug = String(body.id || body.slug || name).trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
     if (!slug) slug = 'client_' + Date.now().toString(36);
-    if (slug === 'easeyourfiling' || slug === 'zenstro') {
+    if (slug === 'easeyourfiling' || slug === 'zenstro' || slug === 'zenstro-in') {
       return new Response(JSON.stringify({ error: 'Cannot overwrite built-in core workspaces.' }), { status: 400, headers: CORS_HEADERS });
     }
 
@@ -763,7 +907,7 @@ export async function onRequestPost(context) {
       return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403, headers: CORS_HEADERS });
     }
     const targetSlug = String(body.id || body.client || clientId).toLowerCase().trim();
-    if (targetSlug === 'easeyourfiling' || targetSlug === 'zenstro') {
+    if (targetSlug === 'easeyourfiling' || targetSlug === 'zenstro' || targetSlug === 'zenstro-in') {
       return new Response(JSON.stringify({ error: 'Cannot delete built-in system workspaces.' }), { status: 400, headers: CORS_HEADERS });
     }
 
@@ -878,38 +1022,63 @@ export async function onRequestPost(context) {
       }
     }
 
-    // Also dispatch notification to Super Admin (ceo.shubhampathak@gmail.com)
+    // Forward incoming email directly to ceo.shubhampathak@gmail.com via Resend
+    const lowerWebhookTo = String(to || '').toLowerCase();
+    const webhookForwardFrom = (clientId === 'zenstro-in' || lowerWebhookTo.includes('zenstro.in'))
+      ? 'ZENSTRO (.in) Mail <send@zenstro.in>'
+      : ((clientId === 'zenstro' || lowerWebhookTo.includes('zenstro.space'))
+        ? 'ZENSTRO Mail <send@zenstro.space>'
+        : `${config.name} Portal <info@${config.domain}>`);
+    let webhookForwarded = false;
+
     if (resendApiKey) {
       try {
-        await fetch('https://api.resend.com/emails', {
+        const senderEmailMatch = String(from || '').match(/<([^>]+)>/);
+        const replyToAddr = senderEmailMatch ? senderEmailMatch[1] : (String(from || '').includes('@') ? from : null);
+        const webhookBodyHtml = htmlContent
+          ? `<div style="margin-top:14px; padding:14px; background:#ffffff; border:1px solid #e2e8f0; border-radius:6px; font-size:14px; overflow-x:auto;">${htmlContent}</div>`
+          : `<div style="margin-top:14px; padding:12px; background:#ffffff; border:1px solid #e2e8f0; border-radius:6px; font-size:14px; white-space:pre-wrap;">${escapeHtml(message)}</div>`;
+
+        const fwdPayload = {
+          from: webhookForwardFrom,
+          to: [SOLE_OWNER_EMAIL],
+          subject: `[${config.name} -> ${to}] ${subject}`,
+          html: `
+            <div style="font-family:sans-serif; padding:16px; background:#f8fafc; border-radius:8px;">
+              <h3 style="color:#0f172a; margin-top:0;">New Incoming Email on ${escapeHtml(config.name)} (${escapeHtml(config.domain)})</h3>
+              <p><strong>From:</strong> ${escapeHtml(from)}</p>
+              <p><strong>To:</strong> ${escapeHtml(to)}</p>
+              <p><strong>Subject:</strong> ${escapeHtml(subject)}</p>
+              <p><strong>Date:</strong> ${new Date(createdAt).toLocaleString()}</p>
+              ${webhookBodyHtml}
+              <p style="margin-top:16px;"><a href="https://zenstro.space/portal.html?client=${clientId}" style="display:inline-block; background:#2563eb; color:#fff; padding:8px 16px; border-radius:6px; text-decoration:none; font-weight:600;">Open Client Portal ↗</a></p>
+            </div>
+          `,
+          text: `From: ${from}\nTo: ${to}\nSubject: ${subject}\n\n${message}`
+        };
+        if (replyToAddr) fwdPayload.reply_to = replyToAddr;
+
+        const fwdRes = await fetch('https://api.resend.com/emails', {
           method: 'POST',
           headers: {
             'Authorization': `Bearer ${resendApiKey}`,
             'Content-Type': 'application/json'
           },
-          body: JSON.stringify({
-            from: `EaseYourFiling Portal <info@${config.domain}>`,
-            to: [SUPER_ADMIN_EMAIL],
-            subject: `[${config.name}] New Business Email: ${subject}`,
-            html: `
-              <div style="font-family:sans-serif; padding:16px; background:#f8fafc; border-radius:8px;">
-                <h3 style="color:#0f172a; margin-top:0;">New Incoming Email on ${config.name} (${config.domain})</h3>
-                <p><strong>From:</strong> ${escapeHtml(from)}</p>
-                <p><strong>To:</strong> ${escapeHtml(to)}</p>
-                <p><strong>Subject:</strong> ${escapeHtml(subject)}</p>
-                <p><strong>Date:</strong> ${new Date(createdAt).toLocaleString()}</p>
-                <div style="margin-top:14px; padding:12px; background:#ffffff; border:1px solid #e2e8f0; border-radius:6px; font-size:14px; white-space:pre-wrap;">${escapeHtml(message.substring(0, 1000))}</div>
-                <p style="margin-top:16px;"><a href="https://zenstro.space/portal.html?client=${clientId}" style="display:inline-block; background:#2563eb; color:#fff; padding:8px 16px; border-radius:6px; text-decoration:none; font-weight:600;">Open Client Portal ↗</a></p>
-              </div>
-            `
-          })
+          body: JSON.stringify(fwdPayload)
         });
+        webhookForwarded = fwdRes.ok;
       } catch (notifyErr) {
         console.warn('Super Admin notification failed:', notifyErr);
       }
     }
 
-    return new Response(JSON.stringify({ success: true, id: newRecord.id }), {
+    return new Response(JSON.stringify({
+      success: true,
+      id: newRecord.id,
+      forwarded: webhookForwarded,
+      forwardFrom: webhookForwardFrom,
+      forwardTo: SOLE_OWNER_EMAIL
+    }), {
       status: 200,
       headers: CORS_HEADERS
     });
@@ -919,7 +1088,7 @@ export async function onRequestPost(context) {
   if (action !== 'webhook') {
     const requesterEmail = (request.headers.get('X-Zenstro-User') || '').toLowerCase();
     const authorizedList = await getClientAuthorizedEmails(env, clientId, config);
-    if (!requesterEmail || !isUserAuthorized(requesterEmail, authorizedList)) {
+    if (!requesterEmail || !isUserAuthorized(requesterEmail, authorizedList, clientId, config)) {
       return new Response(JSON.stringify({
         error: 'Unauthorized: Valid authenticated session required to execute operations on this client workspace.',
         authenticated: false
@@ -939,7 +1108,7 @@ export async function onRequestPost(context) {
     const requesterEmail = (request.headers.get('X-Zenstro-User') || body.requesterEmail || '').toLowerCase();
     const authorizedList = await getClientAuthorizedEmails(env, clientId, config);
 
-    if (!requesterEmail || !isUserAuthorized(requesterEmail, authorizedList)) {
+    if (!requesterEmail || !isUserAuthorized(requesterEmail, authorizedList, clientId, config)) {
       return new Response(JSON.stringify({ error: 'Unauthorized to send emails from this client domain.' }), {
         status: 403,
         headers: CORS_HEADERS
@@ -960,20 +1129,56 @@ export async function onRequestPost(context) {
       });
     }
 
-    // Validate that 'from' matches one of the client's verified domain addresses
+    // Validate and resolve 'from' against allowed addresses (and allow sole owner to send across zenstro.space & zenstro.in)
     let finalFrom = `${config.name} <official@${config.domain}>`;
-    if (fromSelect.includes('@') && fromSelect.toLowerCase().includes(config.domain)) {
-      finalFrom = fromSelect;
+    const allowedList = Array.isArray(config.allowedFromAddresses) ? config.allowedFromAddresses : [];
+    const matchedById = allowedList.find(a => a && a.id === fromSelect);
+    if (matchedById) {
+      finalFrom = `${matchedById.name || config.name} <${matchedById.email}>`;
+    } else if (fromSelect.includes('@')) {
+      const lowerFrom = fromSelect.toLowerCase();
+      if (lowerFrom.includes('zenstro.in') && !isSoleOwner(requesterEmail)) {
+        return new Response(JSON.stringify({ error: 'Forbidden: Only ceo.shubhampathak@gmail.com can send from zenstro.in.' }), {
+          status: 403,
+          headers: CORS_HEADERS
+        });
+      }
+      if (lowerFrom.includes(config.domain) || (isSoleOwner(requesterEmail) && (lowerFrom.includes('zenstro.in') || lowerFrom.includes('zenstro.space')))) {
+        finalFrom = fromSelect;
+      }
     } else if (fromSelect === 'help') {
       finalFrom = `${config.name} Support <help@${config.domain}>`;
     } else if (fromSelect === 'info') {
       finalFrom = `${config.name} <info@${config.domain}>`;
     } else if (fromSelect === 'official') {
       finalFrom = `${config.name} <official@${config.domain}>`;
+    } else if (fromSelect === 'ceo') {
+      finalFrom = `${config.name} CEO <ceo@${config.domain}>`;
+    } else if (fromSelect === 'contact') {
+      finalFrom = `${config.name} Contact <contact@${config.domain}>`;
+    } else if (fromSelect === 'support') {
+      finalFrom = `${config.name} Support <support@${config.domain}>`;
+    } else if (fromSelect === 'admin') {
+      finalFrom = `${config.name} Admin <admin@${config.domain}>`;
     }
 
+    if (finalFrom.toLowerCase().includes('zenstro.in') && !isSoleOwner(requesterEmail)) {
+      return new Response(JSON.stringify({ error: 'Forbidden: Only ceo.shubhampathak@gmail.com can send from zenstro.in.' }), {
+        status: 403,
+        headers: CORS_HEADERS
+      });
+    }
+
+    const activeDomain = extractDomainFromAddress(finalFrom) || config.domain;
+    const isZenstroBrand = clientId === 'zenstro' || clientId === 'zenstro-in';
+    const sigLogoUrl = isZenstroBrand ? 'https://zenstro.space/logo.png' : 'https://zenstro.space/easeyourfilinglogo.png';
+    const sigWebsiteUrl = isZenstroBrand ? `https://${activeDomain}` : config.websiteUrl;
+    const sigDisplayDomain = isZenstroBrand ? activeDomain : (config.displayDomain || ('www.' + config.domain));
+    const sigContactEmail = isZenstroBrand ? `ceo@${activeDomain}` : `official@${config.domain}`;
+    const sigPhoneHtml = config.phone ? ` &bull; <a href="tel:${config.phoneRaw || config.phone}" style="color:#0b57d0; text-decoration:none; font-weight:500;">${escapeHtml(config.phone)}</a>` : '';
+
     // Clean, natural corporate email format (No artificial boxes, robust corporate signature)
-    const formattedHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head><body style="margin:0; padding:16px 12px; background:#ffffff; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; color:#1f2937;"><div style="max-width:600px; margin:0;"><div style="font-size:14.5px; line-height:1.65; color:#111827; white-space:pre-wrap; word-break:break-word;">${escapeHtml(message)}</div><div style="margin-top:24px; padding-top:16px; border-top:1px solid #e5e7eb;"><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse; margin:0;"><tr><td width="52" valign="middle" style="padding-right:12px; vertical-align:middle; width:52px;"><img src="https://zenstro.space/easeyourfilinglogo.png" alt="${escapeHtml(config.name)}" width="44" height="44" style="display:block; width:44px; height:44px; border-radius:6px; object-fit:contain; background:#ffffff; border:1px solid #e5e7eb; padding:2px;" /></td><td valign="middle" style="vertical-align:middle; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;"><div style="font-size:14px; font-weight:700; color:#111827; line-height:1.3; margin-bottom:2px;">${escapeHtml(config.name)}</div><div style="font-size:12px; color:#4b5563; line-height:1.5;">Official Communications &bull; Website: <a href="${escapeHtml(config.websiteUrl)}" style="color:#0b57d0; text-decoration:none; font-weight:600;">${escapeHtml(config.displayDomain || ('www.' + config.domain))}</a></div><div style="font-size:12px; color:#4b5563; line-height:1.5; margin-top:2px;"><a href="mailto:official@${escapeHtml(config.domain)}" style="color:#0b57d0; text-decoration:none; font-weight:500;">official@${escapeHtml(config.domain)}</a> &bull; <a href="tel:${config.phoneRaw || '+916202735213'}" style="color:#0b57d0; text-decoration:none; font-weight:500;">${config.phone || '+91 62027 35213'}</a></div></td></tr></table></div></div></body></html>`;
+    const formattedHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head><body style="margin:0; padding:16px 12px; background:#ffffff; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; color:#1f2937;"><div style="max-width:600px; margin:0;"><div style="font-size:14.5px; line-height:1.65; color:#111827; white-space:pre-wrap; word-break:break-word;">${escapeHtml(message)}</div><div style="margin-top:24px; padding-top:16px; border-top:1px solid #e5e7eb;"><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse; margin:0;"><tr><td width="52" valign="middle" style="padding-right:12px; vertical-align:middle; width:52px;"><img src="${sigLogoUrl}" alt="${escapeHtml(config.name)}" width="44" height="44" style="display:block; width:44px; height:44px; border-radius:6px; object-fit:contain; background:#ffffff; border:1px solid #e5e7eb; padding:2px;" /></td><td valign="middle" style="vertical-align:middle; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;"><div style="font-size:14px; font-weight:700; color:#111827; line-height:1.3; margin-bottom:2px;">${escapeHtml(config.name)}</div><div style="font-size:12px; color:#4b5563; line-height:1.5;">Official Communications &bull; Website: <a href="${escapeHtml(sigWebsiteUrl)}" style="color:#0b57d0; text-decoration:none; font-weight:600;">${escapeHtml(sigDisplayDomain)}</a></div><div style="font-size:12px; color:#4b5563; line-height:1.5; margin-top:2px;"><a href="mailto:${escapeHtml(sigContactEmail)}" style="color:#0b57d0; text-decoration:none; font-weight:500;">${escapeHtml(sigContactEmail)}</a>${sigPhoneHtml}</div></td></tr></table></div></div></body></html>`;
 
     const resendPayload = {
       from: finalFrom,
@@ -1167,6 +1372,12 @@ export async function onRequestPost(context) {
     }
 
     const requesterEmail = (request.headers.get('X-Zenstro-User') || body.requesterEmail || '').toLowerCase();
+    if (clientId === 'zenstro-in' || (config && config.restrictedToSoleOwner)) {
+      return new Response(JSON.stringify({ error: 'zenstro.in access is permanently locked to ceo.shubhampathak@gmail.com only.' }), {
+        status: 403,
+        headers: CORS_HEADERS
+      });
+    }
     if (!isSuperAdmin(requesterEmail)) {
       return new Response(JSON.stringify({ error: 'Only Super Admin can manage user logins.' }), {
         status: 403,

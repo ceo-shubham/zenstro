@@ -2,7 +2,7 @@
  * ZENSTRO — Cloudflare Email Routing Worker
  * 
  * How to activate in Cloudflare Dashboard:
- * 1. Go to your domain (zenstro.space) -> "Email Routing"
+ * 1. Go to your domain (zenstro.space or zenstro.in) -> "Email Routing"
  * 2. Go to "Routing Rules" -> "Custom addresses" (or "Catch-all address")
  * 3. Set Action: "Send to a Worker"
  * 4. Paste this script into the Worker editor!

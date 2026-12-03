@@ -2,16 +2,16 @@
  * Cloudflare Pages Function: /api/send-email
  * Sends custom emails and client replies directly from the Admin Panel via Resend API.
  * Supports sending from:
- * - ceo@zenstro.space
- * - admin@zenstro.space
- * - support@zenstro.space
- * - help@zenstro.space
+ * - ceo@zenstro.space, contact@zenstro.space, admin@zenstro.space, support@zenstro.space, help@zenstro.space
+ * - ceo@zenstro.in, contact@zenstro.in, admin@zenstro.in, support@zenstro.in, help@zenstro.in (ceo.shubhampathak@gmail.com only)
  */
+
+const SOLE_OWNER_EMAIL = 'ceo.shubhampathak@gmail.com';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Zenstro-User',
   'Content-Type': 'application/json'
 };
 
@@ -29,6 +29,7 @@ export async function onRequestPost(context) {
     const subject = String(data.subject || '').trim();
     const message = String(data.message || '').trim();
     const inquiryId = data.inquiryId ? String(data.inquiryId).trim() : null;
+    const requesterEmail = String(request.headers.get('X-Zenstro-User') || data.requesterEmail || '').trim().toLowerCase();
 
     if (!to || !subject || !message) {
       return new Response(
@@ -37,6 +38,15 @@ export async function onRequestPost(context) {
       );
     }
 
+    const isInDomain = from.toLowerCase().includes('zenstro.in');
+    if (isInDomain && requesterEmail !== SOLE_OWNER_EMAIL) {
+      return new Response(
+        JSON.stringify({ error: 'Forbidden: Only ceo.shubhampathak@gmail.com is authorized to send from zenstro.in.' }),
+        { status: 403, headers: CORS_HEADERS }
+      );
+    }
+
+    const brandDomain = isInDomain ? 'zenstro.in' : 'zenstro.space';
     const resendApiKey = (env && env.RESEND_API_KEY) || '';
 
     // Build professional HTML and Plain Text payload with official company logo & email profile
@@ -66,12 +76,12 @@ ${escapeHtml(message)}
                     <div style="font-size:12px; color:#4b5563; margin-top:2px; line-height:1.5;">
                       <span style="white-space:nowrap;">Official Client Communications</span>
                       <span style="color:#9ca3af; margin:0 4px;">&bull;</span>
-                      <span style="white-space:nowrap;">Website:&nbsp;<strong><a href="https://zenstro.space" style="color:#0b57d0; text-decoration:none;">zenstro.space</a></strong></span>
+                      <span style="white-space:nowrap;">Website:&nbsp;<strong><a href="https://${brandDomain}" style="color:#0b57d0; text-decoration:none;">${brandDomain}</a></strong></span>
                     </div>
                     <div style="font-size:12px; margin-top:4px; line-height:1.5;">
-                      <span style="white-space:nowrap;"><a href="mailto:ceo@zenstro.space" style="color:#0b57d0; text-decoration:none;">ceo@zenstro.space</a></span>
+                      <span style="white-space:nowrap;"><a href="mailto:ceo@${brandDomain}" style="color:#0b57d0; text-decoration:none;">ceo@${brandDomain}</a></span>
                       <span style="color:#d1d5db; margin:0 5px;">&bull;</span>
-                      <span style="white-space:nowrap;"><a href="mailto:support@zenstro.space" style="color:#0b57d0; text-decoration:none;">support@zenstro.space</a></span>
+                      <span style="white-space:nowrap;"><a href="mailto:support@${brandDomain}" style="color:#0b57d0; text-decoration:none;">support@${brandDomain}</a></span>
                     </div>
                   </td>
                 </tr>
@@ -114,6 +124,7 @@ ${escapeHtml(message)}
       id: 'sent_' + (resData.id || Date.now()),
       to: to,
       from: from,
+      domain: brandDomain,
       subject: subject,
       message: message,
       inquiryId: inquiryId,
@@ -131,6 +142,15 @@ ${escapeHtml(message)}
         sentList.unshift(sentRecord);
         if (sentList.length > 500) sentList = sentList.slice(0, 500);
         await env.ZENSTRO_KV.put('zenstro_sent_emails', JSON.stringify(sentList));
+
+        // 1b. Also mirror into client outbox (zenstro or zenstro-in)
+        const outboxKey = isInDomain ? 'client_zenstro-in_outbox' : 'client_zenstro_outbox';
+        const rawClientOut = await env.ZENSTRO_KV.get(outboxKey);
+        let clientOutList = rawClientOut ? JSON.parse(rawClientOut) : [];
+        clientOutList = clientOutList.filter(s => s.emailId !== resData.id && s.id !== sentRecord.id);
+        clientOutList.unshift(sentRecord);
+        if (clientOutList.length > 300) clientOutList = clientOutList.slice(0, 300);
+        await env.ZENSTRO_KV.put(outboxKey, JSON.stringify(clientOutList));
 
         // 2. If this was a reply to an existing inquiry, update inquiry to replied
         if (inquiryId) {

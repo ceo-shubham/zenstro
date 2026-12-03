@@ -3,12 +3,35 @@
  * Reads and updates inquiries, received emails, sent outbox, and delete bin (trash) stored in Cloudflare KV (ZENSTRO_KV)
  */
 
+const SOLE_OWNER_EMAIL = 'ceo.shubhampathak@gmail.com';
+
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Zenstro-User',
   'Content-Type': 'application/json'
 };
+
+function isSoleOwner(email) {
+  return String(email || '').trim().toLowerCase() === SOLE_OWNER_EMAIL;
+}
+
+function isExactZenstroIn(str) {
+  const s = String(str || '').trim().toLowerCase();
+  return s === 'zenstro.in' || s === 'mail.zenstro.in' || /@(?:mail\.)?zenstro\.in(?:\b|>|$)/.test(s);
+}
+
+function isZenstroInItem(item) {
+  if (!item) return false;
+  const toStr = Array.isArray(item.to) ? item.to.join(',') : (item.to || '');
+  return [toStr, item.recipientInbox, item.from, item.domain].some(isExactZenstroIn);
+}
+
+function filterItemsForRequester(items, requesterEmail) {
+  if (!Array.isArray(items)) return [];
+  if (isSoleOwner(requesterEmail)) return items;
+  return items.filter(item => !isZenstroInItem(item));
+}
 
 const FAKE_PATTERNS = [
   'techscale.io',
@@ -35,7 +58,9 @@ export async function onRequestOptions() {
 }
 
 export async function onRequestGet(context) {
-  const { env } = context;
+  const { request, env } = context;
+  const url = new URL(request.url);
+  const requesterEmail = (request.headers.get('X-Zenstro-User') || url.searchParams.get('user') || '').trim().toLowerCase();
 
   if (!env || !env.ZENSTRO_KV) {
     return new Response(
@@ -93,10 +118,10 @@ export async function onRequestGet(context) {
 
     return new Response(
       JSON.stringify({
-        inquiries: list,
-        receivedEmails: recList,
-        sentEmails: dedupedSent,
-        trash: trashList,
+        inquiries: filterItemsForRequester(list, requesterEmail),
+        receivedEmails: filterItemsForRequester(recList, requesterEmail),
+        sentEmails: filterItemsForRequester(dedupedSent, requesterEmail),
+        trash: filterItemsForRequester(trashList, requesterEmail),
         storage: 'cloudflare_kv'
       }),
       { status: 200, headers: CORS_HEADERS }
@@ -120,6 +145,8 @@ export async function onRequestPost(context) {
   }
 
   try {
+    const url = new URL(request.url);
+    const requesterEmail = (request.headers.get('X-Zenstro-User') || url.searchParams.get('user') || '').trim().toLowerCase();
     const body = await request.json();
     const { action, id, emailId, status, enquiry, type } = body;
 
@@ -203,7 +230,13 @@ export async function onRequestPost(context) {
       }
 
       return new Response(
-        JSON.stringify({ success: true, inquiries: list, receivedEmails: recList, sentEmails: sentList, trash: trashList }),
+        JSON.stringify({
+          success: true,
+          inquiries: filterItemsForRequester(list, requesterEmail),
+          receivedEmails: filterItemsForRequester(recList, requesterEmail),
+          sentEmails: filterItemsForRequester(sentList, requesterEmail),
+          trash: filterItemsForRequester(trashList, requesterEmail)
+        }),
         { status: 200, headers: CORS_HEADERS }
       );
     }
@@ -233,7 +266,13 @@ export async function onRequestPost(context) {
       }
 
       return new Response(
-        JSON.stringify({ success: true, inquiries: list, receivedEmails: recList, sentEmails: sentList, trash: trashList }),
+        JSON.stringify({
+          success: true,
+          inquiries: filterItemsForRequester(list, requesterEmail),
+          receivedEmails: filterItemsForRequester(recList, requesterEmail),
+          sentEmails: filterItemsForRequester(sentList, requesterEmail),
+          trash: filterItemsForRequester(trashList, requesterEmail)
+        }),
         { status: 200, headers: CORS_HEADERS }
       );
     }
@@ -251,7 +290,13 @@ export async function onRequestPost(context) {
       await env.ZENSTRO_KV.put('zenstro_trash', JSON.stringify(trashList));
 
       return new Response(
-        JSON.stringify({ success: true, inquiries: list, receivedEmails: recList, sentEmails: sentList, trash: trashList }),
+        JSON.stringify({
+          success: true,
+          inquiries: filterItemsForRequester(list, requesterEmail),
+          receivedEmails: filterItemsForRequester(recList, requesterEmail),
+          sentEmails: filterItemsForRequester(sentList, requesterEmail),
+          trash: filterItemsForRequester(trashList, requesterEmail)
+        }),
         { status: 200, headers: CORS_HEADERS }
       );
     }
@@ -279,7 +324,13 @@ export async function onRequestPost(context) {
       await env.ZENSTRO_KV.put('zenstro_trash', JSON.stringify(trashList));
 
       return new Response(
-        JSON.stringify({ success: true, inquiries: list, receivedEmails: recList, sentEmails: sentList, trash: trashList }),
+        JSON.stringify({
+          success: true,
+          inquiries: filterItemsForRequester(list, requesterEmail),
+          receivedEmails: filterItemsForRequester(recList, requesterEmail),
+          sentEmails: filterItemsForRequester(sentList, requesterEmail),
+          trash: filterItemsForRequester(trashList, requesterEmail)
+        }),
         { status: 200, headers: CORS_HEADERS }
       );
     }
@@ -367,6 +418,8 @@ export async function onRequestPost(context) {
                 downloadUrl: `https://zenstro.space/api/inbound-email?action=attachment&emailId=${emailId}&attachmentId=${att.id}`
               }));
 
+              const toLower = String(to || '').toLowerCase();
+              const domainMatch = toLower.match(/@([a-z0-9.-]+)/);
               const newInbound = {
                 id: 'inbound_' + String(emailId).replace(/-/g, '').slice(0, 14),
                 emailId: emailId,
@@ -374,6 +427,7 @@ export async function onRequestPost(context) {
                 email: senderEmail,
                 from: from,
                 to: to,
+                domain: domainMatch ? domainMatch[1] : 'zenstro.space',
                 cc: cc,
                 bcc: bcc,
                 replyTo: replyTo,
@@ -393,6 +447,20 @@ export async function onRequestPost(context) {
 
               list.unshift(newInbound);
               recList.unshift(newInbound);
+
+              try {
+                const clientTarget = toLower.includes('easeyourfiling.com')
+                  ? 'easeyourfiling'
+                  : (toLower.includes('zenstro.in') ? 'zenstro-in' : 'zenstro');
+                const rawCli = await env.ZENSTRO_KV.get(`client_${clientTarget}_inbox`);
+                let cliList = rawCli ? JSON.parse(rawCli) : [];
+                if (!cliList.some(c => c.id === newInbound.id || c.emailId === newInbound.emailId)) {
+                  cliList.unshift(newInbound);
+                  if (cliList.length > 500) cliList = cliList.slice(0, 500);
+                  await env.ZENSTRO_KV.put(`client_${clientTarget}_inbox`, JSON.stringify(cliList));
+                }
+              } catch (cliErr) {}
+
               addedCount++;
             }
           }
@@ -409,7 +477,13 @@ export async function onRequestPost(context) {
       }
 
       return new Response(
-        JSON.stringify({ success: true, inquiries: list, receivedEmails: recList, sentEmails: sentList, trash: trashList }),
+        JSON.stringify({
+          success: true,
+          inquiries: filterItemsForRequester(list, requesterEmail),
+          receivedEmails: filterItemsForRequester(recList, requesterEmail),
+          sentEmails: filterItemsForRequester(sentList, requesterEmail),
+          trash: filterItemsForRequester(trashList, requesterEmail)
+        }),
         { status: 200, headers: CORS_HEADERS }
       );
     }
