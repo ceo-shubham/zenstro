@@ -18,8 +18,6 @@
       const SUPER_ADMINS = ["ceo.shubhampathak@gmail.com", "parpita2008@gmail.com"];
       const SOLE_OWNER_EMAIL = "ceo.shubhampathak@gmail.com";
       const params = new URLSearchParams(window.location.search);
-      const targetClient = (params.get('client') || 'easeyourfiling').toLowerCase();
-
       let admin = null;
       let client = null;
       try {
@@ -28,6 +26,7 @@
       } catch (e) {}
 
       const userEmail = ((admin && admin.email) || (client && client.email) || '').trim().toLowerCase();
+      const targetClient = (params.get('client') || (client && client.clientId) || (SUPER_ADMINS.includes(userEmail) ? 'zenstro' : 'easeyourfiling')).toLowerCase();
 
       // STRICT AUTH GATE: If no session, immediately bounce to login
       if (!userEmail) {
@@ -141,26 +140,20 @@
       gap: 8px;
       text-decoration: none;
       color: var(--gm-text-main);
+      min-width: 0;
     }
-    .brand-logo-img {
-      height: 34px;
-      max-width: 150px;
-      object-fit: contain;
-      display: block;
-    }
-    .brand-text-gmail {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      font-size: 21px;
-      color: #5f6368;
+    .brand-company-name {
       font-family: 'Google Sans', 'Roboto', sans-serif;
-      font-weight: 400;
-    }
-    .gmail-m-icon {
-      width: 28px;
-      height: 24px;
-      display: inline-block;
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #1f1f1f;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 220px;
+      line-height: 1.2;
+      display: block;
     }
 
     /* Google Pill Search Bar */
@@ -1680,9 +1673,9 @@
         min-width: auto;
         gap: 6px;
       }
-      .brand-logo-img {
-        height: 26px;
-        max-width: 100px;
+      .brand-company-name {
+        font-size: 16px;
+        max-width: 145px;
       }
       .search-container {
         min-width: 0;
@@ -1865,9 +1858,9 @@
         width: 34px;
         height: 34px;
       }
-      .brand-logo-img {
-        max-width: 72px;
-        height: 24px;
+      .brand-company-name {
+        font-size: 14.5px;
+        max-width: 105px;
       }
       .search-box-wrap {
         height: 38px;
@@ -2091,6 +2084,12 @@
         font-size: 16px;
       }
     }
+    @media (max-width: 360px) {
+      .brand-company-name {
+        font-size: 13.5px;
+        max-width: 82px;
+      }
+    }
   </style>
 </head>
 <body>
@@ -2103,16 +2102,7 @@
       </button>
 
       <a href="portal.html?client=easeyourfiling" class="brand-link" id="portal-brand-link">
-        <img src="easeyourfilinglogo.png" alt="EaseYourFiling" class="brand-logo-img" id="portal-brand-logo" onerror="this.style.display='none'; document.getElementById('logo-gmail-text').style.display='flex';">
-        <div id="logo-gmail-text" class="brand-text-gmail" style="display:none;">
-          <svg class="gmail-m-icon" viewBox="0 0 24 24">
-            <path fill="#4285F4" d="M1.5 5.25v13.5c0 .966.784 1.75 1.75 1.75H6V9.75L1.5 5.25z"/>
-            <path fill="#34A853" d="M18 20.5h2.75c.966 0 1.75-.784 1.75-1.75V5.25L18 9.75v10.75z"/>
-            <path fill="#EA4335" d="M18 5.25l-6 4.5-6-4.5V3.75c0-1.465 1.636-2.32 2.844-1.492L12 4.618l3.156-2.36C16.364 1.43 18 2.285 18 3.75v1.5z"/>
-            <path fill="#FBBC04" d="M6 9.75V20.5H3.25A1.75 1.75 0 0 1 1.5 18.75V5.25L6 9.75z"/>
-          </svg>
-          <span>Gmail</span>
-        </div>
+        <span class="brand-company-name" id="portal-brand-name">EaseYourFiling</span>
       </a>
     </div>
 
@@ -2183,11 +2173,11 @@
       <!-- Google Apps Launcher Menu Popover -->
       <div class="dropdown-popover apps-grid-popover" id="apps-grid-popover">
         <div class="apps-grid">
-          <a href="portal.html" class="app-tile">
+          <a href="portal.html?client=zenstro" class="app-tile" id="tile-mail-app">
             <div class="app-tile-icon">
-              <svg viewBox="0 0 24 24" style="width:28px; height:28px;"><path fill="#EA4335" d="M18 5.25l-6 4.5-6-4.5V3.75c0-1.465 1.636-2.32 2.844-1.492L12 4.618l3.156-2.36C16.364 1.43 18 2.285 18 3.75v1.5z"/><path fill="#4285F4" d="M1.5 5.25v13.5c0 .966.784 1.75 1.75 1.75H6V9.75L1.5 5.25z"/><path fill="#34A853" d="M18 20.5h2.75c.966 0 1.75-.784 1.75-1.75V5.25L18 9.75v10.75z"/><path fill="#FBBC04" d="M6 9.75V20.5H3.25A1.75 1.75 0 0 1 1.5 18.75V5.25L6 9.75z"/></svg>
+              <svg viewBox="0 0 24 24" style="width:28px; height:28px;"><path fill="#0b57d0" d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>
             </div>
-            <span>Gmail</span>
+            <span>Mail</span>
           </a>
           <div class="app-tile" onclick="openSideApp('calendar')">
             <div class="app-tile-icon">
@@ -2213,7 +2203,7 @@
             </div>
             <span>Contacts</span>
           </div>
-          <a href="admin.html" class="app-tile" id="tile-admin-console">
+          <a href="admin.html" class="app-tile" id="tile-admin-console" style="display:none;">
             <div class="app-tile-icon">
               <svg viewBox="0 0 24 24" style="width:28px; height:28px;"><path fill="#0f172a" d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
             </div>
@@ -2247,20 +2237,20 @@
           </div>
         </div>
 
-        <div style="margin:14px 0 16px; padding:14px; background:#f8fafc; border-radius:10px; border:1px solid #e2e8f0; text-align:left;">
-          <div style="font-size:11px; font-weight:700; text-transform:uppercase; color:#64748b; margin-bottom:8px;">Switch Workspace</div>
+        <div id="switch-workspace-card" style="display:none; margin:14px 0 16px; padding:14px; background:#f8fafc; border-radius:10px; border:1px solid #e2e8f0; text-align:left;">
+          <div style="font-size:11px; font-weight:700; text-transform:uppercase; color:#64748b; margin-bottom:8px;">Switch Account</div>
           <div style="display:flex; flex-direction:column; gap:6px;">
-            <a href="portal.html?client=easeyourfiling" id="switch-ws-easeyourfiling" style="padding:6px 10px; border-radius:6px; font-size:13px; text-decoration:none; color:#1e293b; background:#ffffff; border:1px solid #cbd5e1; display:flex; align-items:center; justify-content:space-between;">
-              <span>EaseYourFiling Workspace</span>
-              <span class="ws-status-tag" style="font-size:11px; color:#64748b;">Switch &rarr;</span>
-            </a>
             <a href="portal.html?client=zenstro" id="switch-ws-zenstro" style="padding:6px 10px; border-radius:6px; font-size:13px; text-decoration:none; color:#1e293b; background:#ffffff; border:1px solid #cbd5e1; display:flex; align-items:center; justify-content:space-between;">
-              <span>ZENSTRO (.space) Workspace</span>
+              <span>ZENSTRO (.space)</span>
               <span class="ws-status-tag" style="font-size:11px; color:#64748b;">Switch &rarr;</span>
             </a>
             <a href="portal.html?client=zenstro-in" id="switch-ws-zenstro-in" style="padding:6px 10px; border-radius:6px; font-size:13px; text-decoration:none; color:#1e293b; background:#ffffff; border:1px solid #cbd5e1; display:none; align-items:center; justify-content:space-between;">
-              <span>ZENSTRO (.in) Workspace</span>
+              <span>ZENSTRO (.in)</span>
               <span class="ws-status-tag" style="font-size:11px; color:#64748b;">Switch &rarr;</span>
+            </a>
+            <a href="admin.html" id="switch-ws-admin-console" style="padding:6px 10px; border-radius:6px; font-size:12.5px; text-decoration:none; color:#0b57d0; background:#eff6ff; border:1px solid #bfdbfe; display:flex; align-items:center; justify-content:space-between; font-weight:600; margin-top:2px;">
+              <span>All Client Panels (Admin)</span>
+              <span style="font-size:11px;">Open &rarr;</span>
             </a>
           </div>
         </div>
@@ -2856,7 +2846,8 @@
       } catch (e) {}
 
       const currentUserEmail = ((adminSession && adminSession.email) || (clientSession && clientSession.email) || '').trim().toLowerCase();
-      const clientId = (urlParams.get('client') || (clientSession && clientSession.clientId) || 'easeyourfiling').toLowerCase();
+      const isSuperAdminInitial = ["ceo.shubhampathak@gmail.com", "parpita2008@gmail.com"].includes(currentUserEmail);
+      const clientId = (urlParams.get('client') || (clientSession && clientSession.clientId) || (isSuperAdminInitial ? 'zenstro' : 'easeyourfiling')).toLowerCase();
 
       // Strict verification: Reject if unauthenticated
       if ((!adminSession && !clientSession) || !currentUserEmail) {
@@ -3007,23 +2998,9 @@
                 composeFrom.innerHTML = ws.fromOptions.map(opt => `<option value="${escapeHtml(opt.value)}">${escapeHtml(opt.label)}</option>`).join('');
               }
 
-              const brandLogo = document.getElementById('portal-brand-logo');
-              if (brandLogo) {
-                if (data.logo) {
-                  brandLogo.src = data.logo;
-                  brandLogo.alt = data.name;
-                  brandLogo.style.display = 'block';
-                } else {
-                  brandLogo.style.display = 'none';
-                  const brandLink = document.getElementById('portal-brand-link');
-                  if (brandLink && !document.getElementById('portal-dynamic-name-badge')) {
-                    const badge = document.createElement('div');
-                    badge.id = 'portal-dynamic-name-badge';
-                    badge.style.cssText = 'font-size:17px; font-weight:800; color:#0f172a; letter-spacing:-0.02em; padding:2px 4px;';
-                    badge.textContent = data.name;
-                    brandLink.appendChild(badge);
-                  }
-                }
+              const brandNameEl = document.getElementById('portal-brand-name');
+              if (brandNameEl) {
+                brandNameEl.textContent = data.name;
               }
             }
           })
@@ -3034,14 +3011,9 @@
 
       // Apply Branding
       document.title = `Inbox \u2014 ${currentWorkspace.name} Mail Workspace`;
-      const brandLogoEl = document.getElementById('portal-brand-logo');
-      if (brandLogoEl) {
-        brandLogoEl.src = currentWorkspace.logo;
-        brandLogoEl.alt = currentWorkspace.logoAlt;
-        if (clientId === 'zenstro') {
-          brandLogoEl.style.height = '28px';
-          brandLogoEl.style.width = 'auto';
-        }
+      const brandNameEl = document.getElementById('portal-brand-name');
+      if (brandNameEl) {
+        brandNameEl.textContent = currentWorkspace.name;
       }
       const brandLinkEl = document.getElementById('portal-brand-link');
       if (brandLinkEl) {
@@ -3068,11 +3040,19 @@
         const tileAdmin = document.getElementById('tile-admin-console');
         if (tileAdmin) tileAdmin.style.display = 'flex';
       }
+      const tileMail = document.getElementById('tile-mail-app');
+      if (tileMail) {
+        tileMail.href = `portal.html?client=${encodeURIComponent(clientId)}`;
+      }
 
-      // Highlight active workspace in Account Switcher & show zenstro-in exclusively to sole owner
+      // Show Account Switcher exclusively for Super Admin (.space & .in only; client panels are accessed via Admin Console)
+      const wsSwitchCard = document.getElementById('switch-workspace-card');
+      if (wsSwitchCard && isSuperAdmin) {
+        wsSwitchCard.style.display = 'block';
+      }
       const wsSwitchIn = document.getElementById('switch-ws-zenstro-in');
       if (wsSwitchIn && isSoleOwner) wsSwitchIn.style.display = 'flex';
-      ['easeyourfiling', 'zenstro', 'zenstro-in'].forEach(wsKey => {
+      ['zenstro', 'zenstro-in'].forEach(wsKey => {
         const el = document.getElementById('switch-ws-' + wsKey);
         if (!el) return;
         const tag = el.querySelector('.ws-status-tag');
