@@ -2190,19 +2190,23 @@
       <div class="portal-domain-bar" id="portal-domain-bar">
         <div class="portal-filter-group" id="portal-domain-group" style="display:none;">
           <span class="portal-filter-label">Domain:</span>
-          <button type="button" class="portal-filter-chip domain-chip active" data-pdomain="all" onclick="setPortalDomainFilter('all')">All (.in &amp; .space)</button>
-          <button type="button" class="portal-filter-chip domain-chip" data-pdomain=".space" onclick="setPortalDomainFilter('.space')">zenstro.space</button>
-          <button type="button" class="portal-filter-chip domain-chip" data-pdomain=".in" onclick="setPortalDomainFilter('.in')">zenstro.in</button>
+          <select id="portal-domain-select" class="portal-filter-select" onchange="setPortalDomainFilter(this.value)" title="Filter .in and .space domains">
+            <option value="all">All Domains (.in &amp; .space)</option>
+            <option value=".space">zenstro.space (.space)</option>
+            <option value=".in">zenstro.in (.in)</option>
+          </select>
         </div>
         <div class="portal-filter-group" id="portal-receiving-group">
           <span class="portal-filter-label">Receiving:</span>
-          <button type="button" class="portal-filter-chip rec-chip active" data-prec="all" onclick="setPortalReceivingFilter('all')">All</button>
-          <button type="button" class="portal-filter-chip rec-chip" data-prec="ceo@" onclick="setPortalReceivingFilter('ceo@')">ceo@</button>
-          <button type="button" class="portal-filter-chip rec-chip" data-prec="contact@" onclick="setPortalReceivingFilter('contact@')">contact@</button>
-          <button type="button" class="portal-filter-chip rec-chip" data-prec="admin@" onclick="setPortalReceivingFilter('admin@')">admin@</button>
-          <button type="button" class="portal-filter-chip rec-chip" data-prec="support@" onclick="setPortalReceivingFilter('support@')">support@</button>
-          <button type="button" class="portal-filter-chip rec-chip" data-prec="help@" onclick="setPortalReceivingFilter('help@')">help@</button>
-          <button type="button" class="portal-filter-chip rec-chip" data-prec="other" onclick="setPortalReceivingFilter('other')">Catch-All</button>
+          <select id="portal-receiving-select" class="portal-filter-select" onchange="setPortalReceivingFilter(this.value)" title="Filter receiving mailbox">
+            <option value="all">All Receiving Mailboxes</option>
+            <option value="ceo@">ceo@</option>
+            <option value="contact@">contact@</option>
+            <option value="admin@">admin@</option>
+            <option value="support@">support@</option>
+            <option value="help@">help@</option>
+            <option value="other">Catch-All</option>
+          </select>
         </div>
         <div class="portal-filter-group" id="portal-sort-group" style="display:none;">
           <select id="portal-domain-sort" class="portal-filter-select" onchange="setPortalSortMode(this.value)" title="Sort all .in and .space domains">
@@ -2812,18 +2816,16 @@
       window.setPortalDomainFilter = function(dom) {
         portalDomainFilter = isSoleOwner ? (dom || 'all') : 'all';
         currentPage = 1;
-        document.querySelectorAll('#portal-domain-group .portal-filter-chip').forEach(btn => {
-          btn.classList.toggle('active', btn.dataset.pdomain === portalDomainFilter);
-        });
+        const domSel = document.getElementById('portal-domain-select');
+        if (domSel) domSel.value = portalDomainFilter;
         renderTable();
       };
 
       window.setPortalReceivingFilter = function(rec) {
         portalReceivingFilter = rec || 'all';
         currentPage = 1;
-        document.querySelectorAll('#portal-receiving-group .portal-filter-chip').forEach(btn => {
-          btn.classList.toggle('active', btn.dataset.prec === portalReceivingFilter);
-        });
+        const recSel = document.getElementById('portal-receiving-select');
+        if (recSel) recSel.value = portalReceivingFilter;
         renderTable();
       };
 

@@ -1561,23 +1561,18 @@
 
     <!-- ============ DOMAIN INBOX BAR (VISIBLE ON RECEIVED TAB) ============ -->
     <div id="domain-inboxes-bar" class="domain-inboxes-bar" style="display:none;">
-      <div id="domain-tld-filter-row" class="domain-filter-row" style="display:none;">
-        <span class="filter-row-label">Domain:</span>
-        <button class="inbox-chip domain-tld-chip active" data-domain="all" type="button">All (.space &amp; .in)</button>
-        <button class="inbox-chip domain-tld-chip" data-domain=".space" type="button">zenstro.space (.space)</button>
-        <button class="inbox-chip domain-tld-chip" data-domain=".in" type="button">zenstro.in (.in)</button>
-      </div>
       <div class="inbox-filter-chips">
         <span class="filter-row-label">Receiving:</span>
-        <button class="inbox-chip active" id="chip-inbox-all" data-inbox="all" type="button">All Receiving</button>
-        <button class="inbox-chip" data-inbox="ceo@" type="button">ceo@</button>
-        <button class="inbox-chip" data-inbox="contact@" type="button">contact@</button>
-        <button class="inbox-chip" data-inbox="admin@" type="button">admin@</button>
-        <button class="inbox-chip" data-inbox="support@" type="button">support@</button>
-        <button class="inbox-chip" data-inbox="help@" type="button">help@</button>
-        <button class="inbox-chip" data-inbox="other" type="button">Catch-All</button>
-        <select id="filter-receiving-exact" class="toolbar-select" style="display:none; font-family:var(--mono); font-size:11.5px; padding:4px 8px;" title="Filter exact receiving address for zenstro.in or zenstro.space">
-          <option value="">All Exact Addresses</option>
+        <select id="filter-receiving-exact" class="toolbar-select" style="font-family:var(--mono); font-size:12px; min-width:210px;" title="Filter receiving mailbox for zenstro.space or zenstro.in">
+          <option value="all">All Receiving Mailboxes</option>
+          <optgroup label="By Mailbox Prefix">
+            <option value="ceo@">ceo@ (All domains)</option>
+            <option value="contact@">contact@ (All domains)</option>
+            <option value="admin@">admin@ (All domains)</option>
+            <option value="support@">support@ (All domains)</option>
+            <option value="help@">help@ (All domains)</option>
+            <option value="other">Catch-All (Other)</option>
+          </optgroup>
           <optgroup label="zenstro.space">
             <option value="ceo@zenstro.space">ceo@zenstro.space</option>
             <option value="contact@zenstro.space">contact@zenstro.space</option>
@@ -1586,7 +1581,7 @@
             <option value="help@zenstro.space">help@zenstro.space</option>
             <option value="admin@mail.zenstro.space">admin@mail.zenstro.space</option>
           </optgroup>
-          <optgroup label="zenstro.in">
+          <optgroup id="receiving-in-optgroup" label="zenstro.in">
             <option value="ceo@zenstro.in">ceo@zenstro.in</option>
             <option value="contact@zenstro.in">contact@zenstro.in</option>
             <option value="admin@zenstro.in">admin@zenstro.in</option>
@@ -2066,16 +2061,12 @@
       // Enforce exclusive access for zenstro.in controls in Admin Console
       const composeInGroup = document.getElementById('compose-from-in-group');
       const composeSubEl = document.getElementById('compose-domains-subtitle');
-      const domainTldRowEl = document.getElementById('domain-tld-filter-row');
-      const exactRecEl = document.getElementById('filter-receiving-exact');
-      const chipAllEl = document.getElementById('chip-inbox-all');
+      const receivingInOptgroup = document.getElementById('receiving-in-optgroup');
       if (isSoleOwnerSession) {
-        if (domainTldRowEl) domainTldRowEl.style.display = 'flex';
-        if (exactRecEl) exactRecEl.style.display = '';
         if (composeSubEl) composeSubEl.innerHTML = 'Dispatched via Resend API • Domains: <strong>zenstro.space</strong> &amp; <strong>zenstro.in</strong>';
       } else {
         if (composeInGroup) composeInGroup.remove();
-        if (chipAllEl) chipAllEl.textContent = 'All @zenstro.space';
+        if (receivingInOptgroup) receivingInOptgroup.remove();
       }
 
       function isZenstroInItem(item) {
@@ -4345,16 +4336,9 @@
 
       function setDomainFilter(dom) {
         currentDomainFilter = isSoleOwnerSession ? (dom || 'all') : 'all';
-        document.querySelectorAll('.domain-tld-chip').forEach(c => {
-          c.classList.toggle('active', c.dataset.domain === currentDomainFilter);
-        });
         if (filterDomainSelect) filterDomainSelect.value = currentDomainFilter;
         render();
       }
-
-      document.querySelectorAll('.domain-tld-chip').forEach(chip => {
-        chip.addEventListener('click', () => setDomainFilter(chip.dataset.domain || 'all'));
-      });
 
       if (filterDomainSelect) {
         filterDomainSelect.addEventListener('change', () => setDomainFilter(filterDomainSelect.value));
@@ -4369,28 +4353,17 @@
 
       if (exactReceivingSelect) {
         exactReceivingSelect.addEventListener('change', () => {
-          currentExactReceivingFilter = exactReceivingSelect.value || '';
-          if (currentExactReceivingFilter) {
+          const val = exactReceivingSelect.value || 'all';
+          if (val === 'all' || val === 'other' || val.endsWith('@')) {
+            currentInboxFilter = val;
+            currentExactReceivingFilter = '';
+          } else {
             currentInboxFilter = 'all';
-            document.querySelectorAll('.inbox-filter-chips .inbox-chip').forEach(c => {
-              c.classList.toggle('active', c.dataset.inbox === 'all');
-            });
+            currentExactReceivingFilter = val;
           }
           render();
         });
       }
-
-      // Filter chips for receiving mailbox prefixes
-      document.querySelectorAll('.inbox-filter-chips .inbox-chip').forEach(chip => {
-        chip.addEventListener('click', () => {
-          document.querySelectorAll('.inbox-filter-chips .inbox-chip').forEach(c => c.classList.remove('active'));
-          chip.classList.add('active');
-          currentInboxFilter = chip.dataset.inbox || 'all';
-          currentExactReceivingFilter = '';
-          if (exactReceivingSelect) exactReceivingSelect.value = '';
-          render();
-        });
-      });
 
       function formatBytes(bytes) {
         if (!bytes || bytes <= 0) return '0 B';
