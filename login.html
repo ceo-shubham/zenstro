@@ -96,10 +96,21 @@
       color: #16a34a;
     }
     @media (max-width: 480px) {
+      .auth-nav { padding: 14px 0; }
+      .auth-nav-links { gap: 10px !important; font-size: 12px !important; }
       .auth-main { padding: 20px 14px; }
-      .auth-card { padding: 26px 20px; border-radius: 12px; }
+      .auth-card { padding: 24px 18px; border-radius: 12px; }
       .auth-title { font-size: 20px; }
       .auth-sub { font-size: 13px; margin-bottom: 20px; }
+    }
+    #g_id_signin_wrap {
+      width: 100%;
+      max-width: 100%;
+      overflow: hidden;
+    }
+    #g_id_signin_wrap > div,
+    #g_id_signin_wrap iframe {
+      max-width: 100% !important;
     }
   </style>
 </head>
@@ -111,7 +122,7 @@
         <img src="logo.png" alt="ZENSTRO" width="60" height="36">
         <span class="brand-name">ZENSTRO</span>
       </a>
-      <div style="display:flex; align-items:center; gap:16px; font-size:13px; font-weight:600;">
+      <div class="auth-nav-links" style="display:flex; align-items:center; gap:16px; font-size:13px; font-weight:600; flex-wrap:wrap;">
         <a href="index.html" style="color:var(--text-secondary); text-decoration:none;">← Home</a>
         <a href="privacy.html" style="color:var(--text-secondary); text-decoration:none;">Privacy Policy</a>
         <a href="terms.html" style="color:var(--text-secondary); text-decoration:none;">Terms of Service</a>
@@ -140,9 +151,18 @@
            data-text="signin_with"
            data-size="large"
            data-logo_alignment="left"
-           data-width="368"
+           data-width="320"
            style="display:flex; justify-content:center; margin-bottom:12px;">
       </div>
+      <script>
+        (function() {
+          var w = document.getElementById('g_id_signin_wrap');
+          if (w) {
+            var btnW = Math.min(368, Math.max(220, window.innerWidth - 88));
+            w.setAttribute('data-width', String(btnW));
+          }
+        })();
+      </script>
 
       <div id="auth-alert" class="auth-alert"></div>
 
@@ -389,7 +409,7 @@
                 shape: "rectangular",
                 text: "signin_with",
                 logo_alignment: "left",
-                width: 320
+                width: Math.min(320, Math.max(220, window.innerWidth - 88))
               });
             }
           } catch (e) {

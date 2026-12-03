@@ -413,17 +413,25 @@
       top: 64px;
       right: -360px;
       width: 340px;
+      max-width: 100vw;
       bottom: 0;
       background: #ffffff;
       border-left: 1px solid var(--gm-border);
       box-shadow: -4px 0 20px rgba(0,0,0,0.1);
       z-index: 1200;
       padding: 20px;
-      transition: right 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+      visibility: hidden;
+      pointer-events: none;
+      transition: right 0.25s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.25s;
       overflow-y: auto;
     }
     .quick-settings-panel.active {
       right: 0;
+      visibility: visible;
+      pointer-events: auto;
+    }
+    .mobile-sidebar-tools {
+      display: none;
     }
 
     /* ================= 2. Main App Viewport Grid ================= */
@@ -1074,6 +1082,9 @@
       overflow-y: auto;
       padding: 20px 32px 40px;
     }
+    .reader-pane > * {
+      flex-shrink: 0;
+    }
     .reader-top-nav {
       display: flex;
       align-items: center;
@@ -1662,23 +1673,37 @@
       }
       .appbar {
         height: 56px;
-        padding: 0 12px;
-        gap: 8px;
+        padding: 0 10px;
+        gap: 6px;
       }
       .appbar-left {
         min-width: auto;
-        gap: 8px;
+        gap: 6px;
       }
       .brand-logo-img {
-        height: 28px;
-        max-width: 110px;
+        height: 26px;
+        max-width: 100px;
+      }
+      .search-container {
+        min-width: 0;
       }
       .search-box-wrap {
         height: 40px;
-        padding: 0 12px;
-        margin: 0 4px;
+        padding: 0 10px;
+        margin: 0 2px;
         flex: 1;
         max-width: none;
+        gap: 8px;
+      }
+      .adv-search-panel {
+        position: fixed;
+        top: 60px;
+        left: 10px;
+        right: 10px;
+        width: auto;
+        max-height: calc(100dvh - 80px);
+        overflow-y: auto;
+        padding: 16px;
       }
       .btn-upgrade-pill {
         display: none !important;
@@ -1693,19 +1718,27 @@
       .sidebar {
         position: fixed;
         top: 0;
-        left: -290px;
+        left: -300px;
         bottom: 0;
-        width: 270px;
+        width: 276px;
+        max-width: 85vw;
         background: #ffffff;
         z-index: 1200;
         box-shadow: 4px 0 24px rgba(0,0,0,0.25);
-        padding: 20px 12px;
-        transition: left 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        padding: 18px 12px;
+        visibility: hidden;
+        pointer-events: none;
+        transition: left 0.25s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.25s;
         display: flex;
         flex-direction: column;
       }
       .sidebar.mobile-open {
         left: 0;
+        visibility: visible;
+        pointer-events: auto;
+      }
+      .mobile-sidebar-tools {
+        display: block;
       }
       .sidebar-backdrop {
         display: none;
@@ -1719,7 +1752,7 @@
         display: block;
       }
       .mail-card {
-        border-radius: 8px;
+        border-radius: 10px;
         flex: 1;
         height: 100%;
         overflow: hidden;
@@ -1763,14 +1796,53 @@
         font-size: 11px;
         text-align: right;
       }
+      .side-app-panel {
+        top: 56px;
+        right: 0 !important;
+        width: min(320px, 100vw);
+      }
+      .quick-settings-panel {
+        top: 56px;
+        width: min(340px, 100vw);
+        right: -100vw;
+      }
       .compose-modal {
         right: 0;
         left: 0;
         bottom: 0;
         width: 100vw;
         max-width: 100vw;
-        border-radius: 14px 14px 0 0;
-        max-height: 90vh;
+        border-radius: 16px 16px 0 0;
+        height: 90dvh;
+        max-height: 90dvh;
+      }
+      .compose-modal.fullscreen {
+        top: 0 !important;
+        left: 0 !important;
+        right: 0 !important;
+        bottom: 0 !important;
+        height: 100dvh !important;
+        max-height: 100dvh !important;
+        border-radius: 0 !important;
+      }
+      .compose-tools-row {
+        overflow-x: auto;
+        flex-wrap: nowrap;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+      }
+      .compose-tools-row::-webkit-scrollbar {
+        display: none;
+      }
+      .compose-select {
+        min-width: 0;
+        max-width: 100%;
+        text-overflow: ellipsis;
+      }
+      .modal-card {
+        width: calc(100vw - 24px);
+        max-width: calc(100vw - 24px);
+        padding: 18px;
       }
     }
 
@@ -1779,28 +1851,63 @@
         padding: 0 8px;
         gap: 6px;
       }
-      .appbar-right .appbar-icon-btn {
+      .btn-hamburger {
+        width: 36px;
+        height: 36px;
+      }
+      .appbar-right {
+        gap: 4px;
+      }
+      .appbar-right button[title="Support"] {
         display: none !important;
       }
+      .appbar-icon-btn {
+        width: 34px;
+        height: 34px;
+      }
       .brand-logo-img {
-        max-width: 85px;
+        max-width: 72px;
         height: 24px;
       }
       .search-box-wrap {
         height: 38px;
-        padding: 0 10px;
-        margin: 0 2px;
+        padding: 0 8px;
+        margin: 0;
+        gap: 6px;
       }
       .search-box-wrap input {
         font-size: 13px;
+        min-width: 0;
       }
       .btn-search-slider {
-        display: none !important;
+        padding: 4px;
+      }
+      .adv-form-row {
+        grid-template-columns: 1fr;
+        gap: 4px;
+        margin-bottom: 10px;
+      }
+      .dropdown-popover {
+        position: fixed;
+        top: 60px;
+        left: 10px;
+        right: 10px;
+        width: auto !important;
+        max-width: calc(100vw - 20px);
+        max-height: calc(100dvh - 80px);
+        overflow-y: auto;
       }
       .avatar-circle {
         width: 32px;
         height: 32px;
         font-size: 13px;
+      }
+      .action-bar {
+        height: auto;
+        min-height: 44px;
+        padding: 4px 10px;
+        flex-wrap: wrap;
+        gap: 4px;
       }
       #btn-toggle-split {
         display: none !important;
@@ -1808,25 +1915,180 @@
       #counter-range-text {
         font-size: 11px;
       }
+      .portal-domain-bar {
+        padding: 8px 10px;
+        gap: 6px;
+        display: grid !important;
+        grid-template-columns: 1fr 1fr;
+      }
+      .portal-domain-bar:empty,
+      .portal-domain-bar[style*="display: none"] {
+        display: none !important;
+      }
+      .portal-filter-group {
+        width: 100%;
+        min-width: 0;
+      }
+      #portal-domain-group {
+        grid-column: 1;
+        grid-row: 1;
+      }
+      #portal-sort-group {
+        grid-column: 2;
+        grid-row: 1;
+      }
+      #portal-receiving-group {
+        grid-column: 1 / -1;
+        grid-row: 2;
+      }
+      .portal-filter-label {
+        display: none;
+      }
+      .portal-filter-select {
+        flex: 1;
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+      }
+      .action-bar-divider {
+        display: none !important;
+      }
+      .bin-notice-bar {
+        padding: 10px 12px;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      /* Gmail Mobile App 3-Line Email Row Layout */
+      .email-row {
+        grid-template-columns: 24px minmax(0, 1fr) auto auto;
+        grid-template-rows: auto auto;
+        column-gap: 8px;
+        row-gap: 4px;
+        height: auto;
+        min-height: 74px;
+        padding: 12px 12px;
+        align-items: start;
+      }
+      .email-row .gm-cb {
+        grid-column: 1;
+        grid-row: 1;
+        margin-top: 2px;
+      }
+      .email-row .sender-cell {
+        grid-column: 2;
+        grid-row: 1;
+        font-size: 14px;
+      }
+      .email-row .date-or-actions {
+        grid-column: 3;
+        grid-row: 1;
+        width: auto;
+      }
+      .email-row .date-cell {
+        width: auto;
+        font-size: 11px;
+        display: block !important;
+      }
+      .email-row:hover .date-cell {
+        display: block !important;
+      }
+      .email-row:hover .row-hover-actions {
+        display: none !important;
+      }
+      .email-row .star-icon {
+        display: inline-block !important;
+        grid-column: 4;
+        grid-row: 1;
+        font-size: 18px;
+        line-height: 1;
+      }
+      .email-row .content-cell {
+        grid-column: 2 / 5;
+        grid-row: 2;
+        display: flex;
+        flex-wrap: wrap;
+        white-space: normal;
+        gap: 3px 6px;
+      }
+      .email-row .subject-text {
+        max-width: 100%;
+        flex: 1 1 100%;
+        font-size: 13.5px;
+        line-height: 1.35;
+        margin-right: 0;
+        white-space: nowrap;
+      }
+      .email-row .snippet-text {
+        display: block !important;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-size: 12.5px;
+        flex: 1 1 0%;
+        min-width: 0;
+      }
+
+      /* Mobile Reader Pane */
       .reader-pane {
-        padding: 0;
+        padding: 12px 14px 32px !important;
+      }
+      .reader-top-nav {
+        gap: 4px;
+        padding-bottom: 10px;
+        margin-bottom: 14px;
+        overflow-x: auto;
       }
       .reader-subject-title {
-        font-size: 17px !important;
+        font-size: 18px !important;
         line-height: 1.35 !important;
+        margin-bottom: 16px !important;
+        word-break: break-word;
       }
-      .reader-sender-meta {
-        flex-direction: column !important;
-        align-items: flex-start !important;
-        gap: 6px !important;
+      .reader-header-line {
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 14px;
       }
-      .reader-message-body {
-        padding: 14px 10px !important;
-        font-size: 13.5px !important;
+      .reader-sender-block {
+        gap: 10px;
+        min-width: 0;
+        flex: 1 1 200px;
+      }
+      .reader-names-col {
+        min-width: 0;
+      }
+      .reader-sender-email {
+        word-break: break-all;
+      }
+      .reader-details-popover {
+        max-width: 100%;
+        overflow-wrap: anywhere;
+      }
+      .reader-body-content {
+        padding: 12px 0 18px 0 !important;
+        font-size: 14px !important;
+      }
+      .reader-actions-row {
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 16px;
+      }
+      .reader-actions-row .btn-gmail-reply {
+        flex: 1 1 auto;
+        justify-content: center;
+      }
+      #reader-draft-banner {
+        margin: 0 0 14px 0 !important;
+        padding: 12px 14px !important;
       }
       .compose-modal {
-        height: 85vh !important;
-        max-height: 85vh !important;
+        height: 88dvh !important;
+        max-height: 88dvh !important;
+      }
+      .compose-field-input,
+      .compose-textarea {
+        font-size: 16px;
       }
     }
   </style>
@@ -2096,6 +2358,34 @@
         </li>
       </ul>
 
+      <!-- Mobile Workspace Tools (accessible inside drawer on mobile) -->
+      <div class="mobile-sidebar-tools">
+        <div class="sidebar-section-heading">Workspace Tools</div>
+        <ul class="nav-list">
+          <li class="nav-item" onclick="toggleSidebarDrawer(false); openSideApp('calendar')">
+            <div class="nav-item-left"><span>Calendar</span></div>
+          </li>
+          <li class="nav-item" onclick="toggleSidebarDrawer(false); openSideApp('keep')">
+            <div class="nav-item-left"><span>Keep Notes</span></div>
+          </li>
+          <li class="nav-item" onclick="toggleSidebarDrawer(false); openSideApp('tasks')">
+            <div class="nav-item-left"><span>Tasks</span></div>
+          </li>
+          <li class="nav-item" onclick="toggleSidebarDrawer(false); openSideApp('contacts')">
+            <div class="nav-item-left"><span>Contacts</span></div>
+          </li>
+          <li class="nav-item" onclick="toggleSidebarDrawer(false); toggleSettingsPanel()">
+            <div class="nav-item-left"><span>Quick Settings</span></div>
+          </li>
+          <li class="nav-item" onclick="toggleSidebarDrawer(false); openSupportModal()">
+            <div class="nav-item-left"><span>Help &amp; Shortcuts</span></div>
+          </li>
+          <li class="nav-item" onclick="toggleSidebarDrawer(false); openStatusModal()">
+            <div class="nav-item-left"><span>Domain Status</span></div>
+          </li>
+        </ul>
+      </div>
+
       <div style="margin-top:auto; padding:20px 24px 8px; font-size:12px; color:var(--gm-text-sub); line-height:1.6;">
         <div id="portal-suite-title"><strong>EaseYourFiling Suite</strong></div>
         <div>Protected by Cloudflare Edge</div>
@@ -2166,7 +2456,7 @@
           <button type="button" class="btn-page-nav" id="btn-next-page" title="Older" onclick="changePage(1)">
             <svg class="icon" viewBox="0 0 24 24"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
           </button>
-          <div style="width:1px; height:18px; background:var(--gm-border); margin:0 2px;"></div>
+          <div class="action-bar-divider" style="width:1px; height:18px; background:var(--gm-border); margin:0 2px;"></div>
           <button type="button" class="action-btn" id="btn-toggle-split" title="Toggle Split View Mode" onclick="toggleSplitView()">
             <svg class="icon" viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14z"/><path d="M12 5h2v14h-2z"/></svg>
           </button>
@@ -3316,6 +3606,7 @@
 
         syncPortalFilterBarVisibility();
         renderTable();
+        if (window.innerWidth <= 860) toggleSidebarDrawer(false);
       };
 
       window.switchCategory = function(cat) {
@@ -3334,6 +3625,7 @@
         currentPage = 1;
         renderTable();
         showToast(`Filtered by label: ${tag.toUpperCase()}`);
+        if (window.innerWidth <= 860) toggleSidebarDrawer(false);
       };
 
       // Inbound Fetcher (always re-checks Resend Receiving on refresh, poll & tab focus)
@@ -4133,6 +4425,7 @@
               }
               img { max-width: 100% !important; height: auto !important; }
               table { max-width: 100% !important; }
+              html, body { overflow-x: auto; }
               a { color: #0b57d0; text-decoration: underline; }
               blockquote { margin: 8px 0 8px 10px; padding-left: 12px; border-left: 2px solid #dadce0; color: #5f6368; background: transparent !important; }
             </style></head><body>${safeLightHtml}</body></html>`;
@@ -4221,7 +4514,7 @@
                     const isPdf = (att.filename || '').toLowerCase().endsWith('.pdf');
                     const dlUrl = att.downloadUrl || att.b2Url || `/api/storage?action=download&fileName=${encodeURIComponent(att.filename)}`;
                     return `
-                      <a href="${escapeHtml(dlUrl)}" target="_blank" download="${escapeHtml(att.filename)}" style="display:flex; align-items:center; gap:12px; padding:10px 14px; background:#f8f9fa; border:1px solid #dadce0; border-radius:8px; text-decoration:none; color:#202124; min-width:260px; max-width:380px; box-sizing:border-box;">
+                      <a href="${escapeHtml(dlUrl)}" target="_blank" download="${escapeHtml(att.filename)}" style="display:flex; align-items:center; gap:12px; padding:10px 14px; background:#f8f9fa; border:1px solid #dadce0; border-radius:8px; text-decoration:none; color:#202124; min-width:min(100%, 240px); max-width:100%; flex:1 1 240px; box-sizing:border-box;">
                         <div style="width:36px; height:36px; border-radius:6px; background:${isPdf ? '#fce8e6' : '#e8f0fe'}; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
                           ${isPdf ? '<span style="font-size:11px; font-weight:800; color:#d93025;">PDF</span>' : '<svg class="icon" style="color:#1a73e8;" viewBox="0 0 24 24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>'}
                         </div>
@@ -4390,6 +4683,7 @@
       };
 
       window.openCompose = function() {
+        if (window.innerWidth <= 860) toggleSidebarDrawer(false);
         document.getElementById('compose-modal').style.display = 'flex';
         setComposeMode('edit');
         document.getElementById('compose-to').focus();

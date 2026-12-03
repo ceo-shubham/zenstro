@@ -2372,7 +2372,7 @@ a.social-card:hover b {
 }
 .legal-layout {
   display: grid;
-  grid-template-columns: 280px 1fr;
+  grid-template-columns: 280px minmax(0, 1fr);
   gap: 80px;
   align-items: start;
 }
@@ -2422,6 +2422,8 @@ a.social-card:hover b {
 }
 .legal-content {
   max-width: 820px;
+  min-width: 0;
+  width: 100%;
 }
 .legal-section {
   padding-bottom: 48px;
@@ -2496,7 +2498,9 @@ a.social-card:hover b {
   margin-top: 10px;
 }
 .legal-table-wrap {
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   margin: 24px 0;
 }
 .legal-table {
@@ -2790,7 +2794,7 @@ html.js .reveal.in {
   .exp-grid, .repo-grid, .insight-grid { grid-template-columns: repeat(2, 1fr); }
   .values-grid { grid-template-columns: repeat(2, 1fr); }
   .foot-grid { grid-template-columns: 1fr 1fr; }
-  .legal-layout { grid-template-columns: 1fr; gap: 32px; }
+  .legal-layout { grid-template-columns: minmax(0, 1fr); gap: 32px; }
   .legal-sidebar { position: static; }
 }
 
@@ -3721,5 +3725,103 @@ html.js .reveal.in {
     font-size: clamp(19px, 5vw, 22px) !important;
     line-height: 1.4 !important;
     margin: 16px 0 24px !important;
+  }
+
+  /* Legal pages mobile polish */
+  .legal-page-wrap {
+    padding: 36px 0 64px !important;
+  }
+  .legal-sidebar {
+    padding: 18px 16px !important;
+  }
+  .legal-section {
+    padding-bottom: 32px !important;
+    margin-bottom: 32px !important;
+  }
+  .legal-box {
+    padding: 16px 18px !important;
+  }
+  .legal-table th,
+  .legal-table td {
+    padding: 10px 12px !important;
+    font-size: 12.5px !important;
+  }
+
+  /* Cookie notice banner mobile */
+  .cookie-banner {
+    bottom: 12px !important;
+    left: 12px !important;
+    right: 12px !important;
+    padding: 16px 18px !important;
+  }
+  .cookie-banner-actions {
+    width: 100%;
+  }
+  .cookie-btn-primary,
+  .cookie-btn-secondary {
+    flex: 1 1 auto;
+    text-align: center;
+  }
+
+  /* Projects / Work search & cards */
+  .repo-controls-bar {
+    gap: 12px !important;
+  }
+  .repo-search-wrap {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    flex: 1 1 100% !important;
+  }
+  .view-switch-hint {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+  .cf-project-card,
+  .repo-card,
+  .insight-card {
+    padding: 22px 18px !important;
+    min-height: 0 !important;
+  }
+  .cf-card-header {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+  .cf-card-footer {
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+  .cf-launch-btn,
+  .cf-domain-pill {
+    justify-content: center !important;
+    text-align: center !important;
+    word-break: break-word !important;
+  }
+
+  /* Contact form mobile ergonomics (prevent iOS auto-zoom & full-width CTA) */
+  .project-form input,
+  .project-form select,
+  .project-form textarea {
+    font-size: 16px !important;
+  }
+  .project-form .btn {
+    width: 100% !important;
+    justify-content: center !important;
+  }
+
+  /* Footer & Mobile nav touch targets */
+  .site-footer {
+    padding: 48px 0 28px !important;
+  }
+  .foot-bottom {
+    margin-top: 32px !important;
+  }
+  .foot-legal-links {
+    flex-wrap: wrap !important;
+    gap: 14px !important;
+  }
+  .site-header nav a:not(.nav-cta):not(.nav-login-link):not(.nav-auth-pill) {
+    min-height: 40px;
+    display: flex;
+    align-items: center;
   }
 }

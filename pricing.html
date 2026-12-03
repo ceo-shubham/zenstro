@@ -27,7 +27,7 @@
   <style>
     .pricing-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
       gap: 24px;
       margin: 48px 0 64px;
     }
@@ -310,6 +310,36 @@
       display: none;
     }
     @media (max-width: 768px) {
+      .pricing-card.featured {
+        padding-top: 44px;
+      }
+      .milestone-strip {
+        padding: 24px 18px;
+        margin: 32px 0;
+        border-radius: 12px;
+      }
+      .milestone-step-card {
+        padding: 18px 16px;
+      }
+      .rate-card-section {
+        margin: 40px 0 56px;
+      }
+      .division-filter-bar {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding-bottom: 4px;
+      }
+      .division-filter-bar::-webkit-scrollbar {
+        display: none;
+      }
+      .division-filter-btn {
+        flex-shrink: 0;
+      }
+      .rate-table-wrap {
+        -webkit-overflow-scrolling: touch;
+      }
       .rate-scroll-hint {
         display: block;
         font: 600 12px var(--mono);

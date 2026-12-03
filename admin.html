@@ -934,16 +934,41 @@
       .inbox-feed-item {
         flex-wrap: wrap;
         gap: 10px;
+        padding: 14px;
       }
       .inbox-sender-col {
-        width: calc(100% - 60px);
+        width: calc(100% - 68px);
+        min-width: 0;
       }
       .inbox-content-col {
         width: 100%;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .inbox-subject-text {
+        max-width: 100%;
+        white-space: normal;
+        word-break: break-word;
+      }
+      .inbox-snippet-text {
+        flex: 1 1 100%;
+        white-space: normal;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
       }
       .inbox-right-col {
         width: 100%;
         justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .inbox-date-text {
+        min-width: 0;
+        text-align: left;
+      }
+      .inbox-actions-row {
+        flex-wrap: wrap;
       }
     }
 
@@ -1051,6 +1076,66 @@
       box-shadow: 0 0 0 1px #09090b;
     }
 
+    /* Shared Modal 2-Col Grid & Utility Classes */
+    .modal-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+    .btn-console-solid {
+      padding: 6px 14px;
+      background: #09090b;
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 6px;
+      border: 1px solid #09090b;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s;
+      text-decoration: none;
+    }
+    .btn-console-solid:hover {
+      background: #27272a;
+      border-color: #27272a;
+    }
+    .attachment-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 8px 12px;
+      text-decoration: none;
+      color: #0f172a;
+      max-width: 100%;
+      box-sizing: border-box;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .attachment-item:hover {
+      border-color: #2563eb;
+      box-shadow: 0 2px 8px rgba(37,99,235,0.12);
+    }
+    .attachment-meta { min-width: 0; }
+    .attachment-name {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #0f172a;
+      word-break: break-word;
+    }
+    .attachment-size {
+      font-size: 11px;
+      color: #64748b;
+      font-family: var(--mono);
+    }
+    .clients-tab-wrap {
+      padding: 18px 20px;
+    }
+
     /* Responsive Layout for Tablet & Mobile */
     @media (max-width: 1024px) {
       .admin-bar { padding: 0 12px; }
@@ -1060,42 +1145,226 @@
       .showcase-banner { flex-direction: column; align-items: flex-start; }
       .showcase-banner-actions { width: 100%; justify-content: flex-start; }
     }
+    @media (max-width: 860px) {
+      /* Showcase tables (GitHub & Cloudflare) -> Clean mobile/tablet cards */
+      .showcase-table,
+      .showcase-table tbody {
+        display: block;
+        width: 100%;
+      }
+      .showcase-table thead {
+        display: none;
+      }
+      .showcase-table tbody tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 10px 12px;
+        padding: 16px;
+        border-bottom: 1px solid #e4e4e7;
+        box-sizing: border-box;
+        width: 100%;
+      }
+      .showcase-table tbody tr:last-child {
+        border-bottom: none;
+      }
+      .showcase-table tbody td {
+        display: block;
+        padding: 0 !important;
+        border-bottom: none !important;
+        min-width: 0;
+      }
+      .showcase-table tbody td:nth-child(1) {
+        grid-column: 1;
+        grid-row: 1;
+        text-align: left !important;
+        align-self: center;
+      }
+      .showcase-table tbody td:nth-child(4) {
+        grid-column: 2;
+        grid-row: 1;
+        text-align: right !important;
+        align-self: center;
+      }
+      .showcase-table tbody td:nth-child(2) {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        word-break: break-word;
+      }
+      .showcase-table tbody td:nth-child(3) {
+        grid-column: 1 / -1;
+        grid-row: 3;
+      }
+    }
     @media (max-width: 768px) {
       .admin-bar { height: auto; padding: 10px 12px; flex-wrap: wrap; gap: 10px; }
       .admin-brand-group { gap: 8px; }
-      .admin-user-group { gap: 8px; flex-wrap: wrap; }
+      .admin-user-group { gap: 8px; flex-wrap: wrap; width: 100%; justify-content: flex-end; }
       .user-info-text { display: none; }
-      .btn-console-primary, .btn-console-outline { padding: 6px 10px; font-size: 11.5px; }
+      .btn-console-primary, .btn-console-outline { padding: 7px 11px; font-size: 12px; min-height: 34px; }
       .views-nav-bar { margin-bottom: 12px; overflow: hidden; }
-      .views-tabs { overflow-x: auto; white-space: nowrap; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding-bottom: 2px; gap: 12px; }
+      .views-tabs { overflow-x: auto; white-space: nowrap; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding-bottom: 2px; gap: 14px; }
       .views-tabs::-webkit-scrollbar { display: none; }
-      .view-tab-btn { padding: 8px 10px; font-size: 12.5px; flex-shrink: 0; }
-      .domain-inboxes-bar { flex-direction: column; align-items: stretch; gap: 10px; padding: 10px 12px; }
-      .inbox-filter-chips { overflow-x: auto; white-space: nowrap; -webkit-overflow-scrolling: touch; scrollbar-width: none; display: flex; gap: 6px; }
-      .inbox-filter-chips::-webkit-scrollbar { display: none; }
+      .view-tab-btn { padding: 10px 4px; font-size: 12.5px; flex-shrink: 0; min-height: 40px; }
+      .domain-inboxes-bar { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px; }
+      .inbox-filter-chips { width: 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+      #filter-receiving-exact { width: 100%; min-width: 0 !important; flex: 1 1 100%; }
       .inbox-chip { flex-shrink: 0; }
-      .inbox-sync-group { flex-wrap: wrap; gap: 6px; }
+      .inbox-sync-group { flex-wrap: wrap; gap: 8px; width: 100%; }
+      .inbox-sync-group .btn-micro { flex: 1 1 auto; text-align: center; padding: 7px 10px; }
+      .webhook-badge { width: 100%; justify-content: center; box-sizing: border-box; overflow-wrap: anywhere; }
       .toolbar-bar { flex-direction: column; align-items: stretch; gap: 10px; }
-      .toolbar-search { width: 100%; max-width: none; }
+      .toolbar-search { width: 100%; min-width: 0; max-width: none; }
+      .toolbar-search input { height: 38px; font-size: 14px; }
       .toolbar-actions { width: 100%; display: flex; flex-wrap: wrap; gap: 8px; }
-      .toolbar-select { flex: 1 1 calc(50% - 4px); min-width: 120px; }
+      .toolbar-select { flex: 1 1 calc(50% - 4px); min-width: 0; height: 38px; font-size: 13px; }
       .toolbar-actions .btn-console-primary, .toolbar-actions .btn-console-outline { flex: 1 1 auto; justify-content: center; text-align: center; }
+
+      /* Ledger Tables (All, Web Forms, Sent Outbox, Delete Bin) -> Responsive Mobile Cards */
       .ledger-container { overflow: hidden; border-radius: 8px; }
-      .ledger-table { min-width: 0; width: 100%; }
-      .ledger-table th:nth-child(3), .ledger-row td:nth-child(3),
-      .ledger-table th:nth-child(5), .ledger-row td:nth-child(5) { display: none; }
-      .modal-overlay { padding: 10px; align-items: flex-end; }
-      .modal-dialog, .modal-dialog-lg { max-width: 100% !important; width: 100% !important; max-height: 90vh !important; border-radius: 14px 14px 0 0 !important; display: flex; flex-direction: column; }
-      .modal-dialog .modal-body, .modal-dialog > form { overflow-y: auto; -webkit-overflow-scrolling: touch; max-height: calc(90vh - 110px); }
+      .ledger-table, .ledger-table tbody { display: block; width: 100%; min-width: 0; }
+      .ledger-table thead { display: none; }
+      .ledger-row {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 6px 10px;
+        padding: 14px !important;
+        border-bottom: 1px solid #e4e4e7;
+        box-sizing: border-box;
+      }
+      .ledger-row td {
+        display: block;
+        padding: 0 !important;
+        border: none !important;
+        min-width: 0;
+        overflow: visible;
+      }
+      .ledger-row td:nth-child(1) { grid-column: 1; grid-row: 1; align-self: center; }
+      .ledger-row td:nth-child(5) { display: block !important; grid-column: 2; grid-row: 1; text-align: right; align-self: center; }
+      .ledger-row td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+      .ledger-row td:nth-child(3) { display: block !important; grid-column: 1 / -1; grid-row: 3; }
+      .ledger-row td:nth-child(4) { grid-column: 1 / -1; grid-row: 4; }
+      .ledger-row td:nth-child(6) {
+        grid-column: 1 / -1;
+        grid-row: 5;
+        padding-top: 8px !important;
+        margin-top: 4px;
+        border-top: 1px dashed #f4f4f5 !important;
+      }
+      .row-preview-text {
+        white-space: normal;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        line-height: 1.45;
+        font-size: 13px;
+      }
+      .row-actions-group {
+        justify-content: flex-start;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .btn-action-icon {
+        padding: 6px 11px;
+        font-size: 12px;
+      }
+      tr[id^="detail-"] {
+        width: 100%;
+      }
+      tr[id^="detail-"].open {
+        display: block !important;
+      }
+      tr[id^="detail-"] td {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+      }
+      .row-detail-box {
+        padding: 14px;
+      }
+      .row-detail-box > div:first-child {
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      /* Showcase & Storage panels padding */
+      .showcase-banner { padding: 16px; }
+      .showcase-config-strip { padding: 12px 16px; gap: 10px; }
+      .showcase-ctrl-group { flex-wrap: wrap; width: 100%; }
+      .showcase-select { width: 100%; }
+      .clients-tab-wrap { padding: 14px; }
+
+      /* Storage B2 File Table -> Mobile Cards */
+      .b2-quota-card { padding: 16px; }
+      .b2-files-section { padding: 0 16px 16px !important; }
+      .b2-dropzone { margin: 14px 16px; padding: 20px 14px; }
+      .b2-file-table, .b2-file-table tbody { display: block; width: 100%; }
+      .b2-file-table thead { display: none; }
+      .b2-file-table tbody tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 8px 10px;
+        padding: 14px;
+        border-bottom: 1px solid #e4e4e7;
+      }
+      .b2-file-table tbody tr:last-child { border-bottom: none; }
+      .b2-file-table tbody td {
+        display: block;
+        padding: 0 !important;
+        border-bottom: none !important;
+        min-width: 0;
+      }
+      .b2-file-table tbody td:nth-child(1) { grid-column: 1 / -1; grid-row: 1; }
+      .b2-file-table tbody td:nth-child(2) { grid-column: 1; grid-row: 2; align-self: center; }
+      .b2-file-table tbody td:nth-child(3) { grid-column: 2; grid-row: 2; text-align: right; align-self: center; }
+      .b2-file-table tbody td:nth-child(4) { grid-column: 1 / -1; grid-row: 3; text-align: left !important; padding-top: 4px !important; }
+      .b2-file-table tbody td:nth-child(4) > div { flex-wrap: wrap; width: 100%; }
+      .b2-file-name > div { white-space: normal !important; word-break: break-word; }
+
+      /* Bottom-sheet responsive modals */
+      .modal-overlay { padding: 8px 0 0; align-items: flex-end; }
+      .modal-dialog, .modal-dialog-lg {
+        max-width: 100% !important;
+        width: 100% !important;
+        max-height: 92vh !important;
+        max-height: 92dvh !important;
+        border-radius: 16px 16px 0 0 !important;
+        display: flex;
+        flex-direction: column;
+      }
+      .modal-header { padding: 14px 16px; }
+      .modal-dialog .modal-body,
+      .modal-dialog .email-view-body,
+      .modal-dialog > form {
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        max-height: calc(92dvh - 76px);
+        padding: 16px !important;
+      }
+      .modal-footer {
+        padding: 12px 16px !important;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      .email-body-tabs > div:first-child {
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .pill-toggle-group {
+        max-width: 100%;
+        overflow-x: auto;
+      }
     }
     @media (max-width: 640px) {
-      .wrap { padding: 0 12px; }
-      .metrics-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .wrap { padding: 0 12px; width: 100% !important; box-sizing: border-box; }
+      .metrics-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 14px 0 12px; }
       .metric-cell:last-child { grid-column: span 2; }
       .metric-cell { padding: 10px 12px; }
       .metric-header { font-size: 10px; }
       .metric-value { font-size: 19px; }
       .metric-note { font-size: 10px; }
+      .modal-grid-2 { grid-template-columns: 1fr !important; gap: 12px; }
+      .modal-input { font-size: 16px; }
+      .showcase-toast { left: 12px; right: 12px; bottom: 12px; justify-content: center; }
     }
 
     /* Precision Showcase & Cloudflare Management Console */
@@ -1801,7 +2070,7 @@
       <form id="compose-form" style="padding:22px 24px;">
         <input type="hidden" id="compose-inquiry-id" value="">
 
-        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:14px; margin-bottom:14px;">
+        <div class="modal-grid-2">
           <div>
             <label class="modal-label" for="compose-from">From Address (Sender)</label>
             <select id="compose-from" class="modal-input" required>
@@ -1879,7 +2148,7 @@
       </div>
 
       <form id="add-lead-form" style="padding:22px 24px;">
-        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:14px; margin-bottom:14px;">
+        <div class="modal-grid-2">
           <div>
             <label class="modal-label" for="lead-name">Client Name *</label>
             <input type="text" id="lead-name" class="modal-input" placeholder="e.g. Rahul Sharma" required>
@@ -1891,7 +2160,7 @@
           </div>
         </div>
 
-        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:14px; margin-bottom:14px;">
+        <div class="modal-grid-2">
           <div>
             <label class="modal-label" for="lead-company">Company / Organization</label>
             <input type="text" id="lead-company" class="modal-input" placeholder="e.g. Apex Health Systems">
@@ -1943,7 +2212,7 @@
           <h3 style="margin:0; font-size:16px; font-weight:800; color:#09090b;">Panel &amp; Outbound Email DP</h3>
           <p style="margin:2px 0 0; font-size:12px; color:#71717a;">Displayed on your panel &amp; visible to recipients in emails sent from this workspace</p>
         </div>
-        <button type="button" class="btn-modal-close" onclick="closeDpManagerModal()">&times;</button>
+        <button type="button" class="modal-close-btn" onclick="closeDpManagerModal()" aria-label="Close modal">&times;</button>
       </div>
       <div style="padding:20px;">
         <div style="margin-bottom:16px;">
@@ -1992,7 +2261,7 @@
       </div>
 
       <form id="form-create-client" onsubmit="handleCreateClientSubmit(event)" style="padding:22px 24px; max-height:calc(88vh - 120px); overflow-y:auto;">
-        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:14px; margin-bottom:14px;">
+        <div class="modal-grid-2">
           <div>
             <label class="modal-label" for="new-client-name">Client Business Name <span style="color:#ef4444;">*</span></label>
             <input type="text" id="new-client-name" class="modal-input" placeholder="e.g. Acme Corporation" required oninput="autoSuggestClientSlug(this.value)">
@@ -2006,7 +2275,7 @@
           </div>
         </div>
 
-        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:14px; margin-bottom:14px;">
+        <div class="modal-grid-2">
           <div>
             <label class="modal-label" for="new-client-domain">Primary Domain <span style="color:#ef4444;">*</span></label>
             <input type="text" id="new-client-domain" class="modal-input" placeholder="e.g. acmecorp.com" required oninput="autoUpdateDomainPlaceholders(this.value)">
@@ -2044,7 +2313,7 @@
           </div>
         </div>
 
-        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:14px; margin-bottom:16px;">
+        <div class="modal-grid-2" style="margin-bottom:16px;">
           <div>
             <label class="modal-label" for="new-client-tagline">Business Tagline / Headline</label>
             <input type="text" id="new-client-tagline" class="modal-input" placeholder="e.g. Corporate Filings &amp; Legal Desk">
@@ -3061,19 +3330,19 @@
             <div class="b2-quota-card">
               <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:16px; margin-bottom:14px;">
                 <div>
-                  <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
+                  <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
                     <h3 style="font-size:18px; font-weight:800; color:#09090b; margin:0;">☁️ Backblaze B2 Cloud Storage</h3>
                     <span style="font-size:11px; font-family:var(--mono); color:#059669; background:#ecfdf5; border:1px solid #a7f3d0; padding:2px 8px; border-radius:4px; font-weight:700;">
                       10 GB Free Storage Active
                     </span>
                   </div>
-                  <p style="font-size:13px; color:#71717a; margin:0;">
+                  <p style="font-size:13px; color:#71717a; margin:0; word-break:break-word; overflow-wrap:anywhere;">
                     Bucket: <strong style="color:#09090b;">${escapeHtml(storageState.bucketName)}</strong> &bull;
                     Region: <code>${escapeHtml(storageState.region)}</code> &bull;
-                    S3 Endpoint: <code>${escapeHtml(storageState.s3ApiUrl)}</code>
+                    S3 Endpoint: <code style="word-break:break-all;">${escapeHtml(storageState.s3ApiUrl)}</code>
                   </p>
                 </div>
-                <div style="display:flex; gap:8px;">
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
                   <button type="button" class="btn-console-outline" onclick="window.fetchStorageData()" style="padding:7px 14px; font-size:12px;">
                     Refresh Bucket ↻
                   </button>
@@ -3135,7 +3404,7 @@
             </div>
 
             <!-- Files Table -->
-            <div style="padding:0 24px 24px;">
+            <div class="b2-files-section" style="padding:0 24px 24px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
                 <h4 style="font-size:14px; font-weight:700; color:#09090b; margin:0;">
                   Stored Files in Bucket (${filteredFiles.length})
@@ -3924,7 +4193,14 @@
       window.toggleRowDetail = function(detailId) {
         const el = document.getElementById(detailId);
         if (el) {
-          el.style.display = el.style.display === 'none' ? 'table-row' : 'none';
+          const isHidden = el.style.display === 'none' || !el.classList.contains('open') && el.style.display === '';
+          if (el.style.display === 'none') {
+            el.classList.add('open');
+            el.style.display = window.innerWidth <= 768 ? 'block' : 'table-row';
+          } else {
+            el.classList.remove('open');
+            el.style.display = 'none';
+          }
         }
       };
 
@@ -4924,9 +5200,9 @@
             } catch (e) {}
           };
           if (item.html) {
-            frame.srcdoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><style>:root{color-scheme:light only !important;}html,body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13.5px;line-height:1.6;color:#1e293b !important;background:#ffffff !important;background-color:#ffffff !important;padding:16px;margin:0;word-break:break-word;}img{max-width:100%;height:auto;}a{color:#2563eb;}blockquote{margin:8px 0 8px 10px;padding-left:12px;border-left:2px solid #cbd5e1;color:#475569;background:transparent !important;}</style></head><body>${cleanLightHtml}</body></html>`;
+            frame.srcdoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><style>:root{color-scheme:light only !important;}html,body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13.5px;line-height:1.6;color:#1e293b !important;background:#ffffff !important;background-color:#ffffff !important;padding:16px;margin:0;word-break:break-word;overflow-x:auto;}img,table{max-width:100% !important;height:auto;}a{color:#2563eb;}blockquote{margin:8px 0 8px 10px;padding-left:12px;border-left:2px solid #cbd5e1;color:#475569;background:transparent !important;}</style></head><body>${cleanLightHtml}</body></html>`;
           } else {
-            frame.srcdoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="color-scheme" content="light only"><style>html,body{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:13px;line-height:1.6;color:#334155;background:#ffffff;padding:16px;margin:0;white-space:pre-wrap;word-break:break-word;}</style></head><body>${escapeHtml(item.message || '(Empty email content)')}</body></html>`;
+            frame.srcdoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light only"><style>html,body{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:13px;line-height:1.6;color:#334155;background:#ffffff;padding:16px;margin:0;white-space:pre-wrap;word-break:break-word;}</style></head><body>${escapeHtml(item.message || '(Empty email content)')}</body></html>`;
           }
         }
 
@@ -5301,6 +5577,7 @@
         if (countHeader) countHeader.textContent = `${filtered.length} Active Client Workspace${filtered.length === 1 ? '' : 's'}`;
 
         let html = `
+          <div class="clients-tab-wrap">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; padding:4px 0; flex-wrap:wrap; gap:12px;">
             <div>
               <h2 style="font-size:18px; font-weight:800; margin:0 0 4px; color:#09090b; letter-spacing:-0.02em;">Client Hubs &amp; Workspaces</h2>
@@ -5315,7 +5592,7 @@
               <a href="https://resend.com/domains" target="_blank" rel="noopener" class="btn-console-outline" style="font-size:12px;">Resend Domains ↗</a>
             </div>
           </div>
-          <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap:20px;">
+          <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap:18px;">
         `;
 
         filtered.forEach(c => {
@@ -5340,7 +5617,7 @@
                 </div>
                 <div style="font-size:13px; color:#71717a; line-height:1.5; margin-bottom:14px;">${escapeHtml(c.tagline || 'Connected Client Suite')}</div>
                 
-                <div style="background:#f8fafc; border:1px solid #f1f5f9; border-radius:8px; padding:12px; font-size:12.5px; display:flex; flex-direction:column; gap:6px;">
+                <div style="background:#f8fafc; border:1px solid #f1f5f9; border-radius:8px; padding:12px; font-size:12.5px; display:flex; flex-direction:column; gap:6px; word-break:break-word; overflow-wrap:anywhere;">
                   <div><strong style="color:#475569;">Domain:</strong> <a href="${c.websiteUrl || ('https://' + c.domain)}" target="_blank" style="color:#2563eb; text-decoration:none; font-family:var(--mono);">${escapeHtml(c.domain)} ↗</a></div>
                   <div><strong style="color:#475569;">Inboxes:</strong> <span style="font-family:var(--mono); color:#0f172a;">${inboxes.length ? inboxes.map(escapeHtml).join(', ') : 'Default domain catch-all'}</span></div>
                   <div><strong style="color:#475569;">Portal:</strong> <span style="font-family:var(--mono); color:#0b57d0;">portal.html?client=${escapeHtml(c.id)}</span></div>
@@ -5349,17 +5626,17 @@
               </div>
 
               <div style="display:flex; flex-direction:column; gap:8px; padding-top:14px; border-top:1px solid #f4f4f5;">
-                <div style="display:flex; gap:8px;">
-                  <a href="portal.html?client=${encodeURIComponent(c.id)}" target="_blank" class="btn-console-primary" style="flex:1; text-align:center; justify-content:center; text-decoration:none; padding:8px 12px; font-size:12.5px;">
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <a href="portal.html?client=${encodeURIComponent(c.id)}" target="_blank" class="btn-console-primary" style="flex:1 1 130px; text-align:center; justify-content:center; text-decoration:none; padding:8px 12px; font-size:12.5px;">
                     Open Portal ↗
                   </a>
-                  <button type="button" class="btn-console-outline" onclick="openDpManagerModal('${escapeHtml(c.id)}')" style="font-size:12px; padding:8px 10px;" title="Change workspace panel &amp; outbound email DP">
+                  <button type="button" class="btn-console-outline" onclick="openDpManagerModal('${escapeHtml(c.id)}')" style="flex:1 1 auto; justify-content:center; font-size:12px; padding:8px 10px;" title="Change workspace panel &amp; outbound email DP">
                     Edit DP
                   </button>
-                  <button type="button" class="btn-console-outline" onclick="copyClientPortalLink('${c.id}')" style="font-size:12px; padding:8px 10px;" title="Copy shareable link for client">
+                  <button type="button" class="btn-console-outline" onclick="copyClientPortalLink('${c.id}')" style="flex:1 1 auto; justify-content:center; font-size:12px; padding:8px 10px;" title="Copy shareable link for client">
                     Copy Link 📋
                   </button>
-                  <button type="button" class="btn-console-outline" onclick="copyClientWebhookUrl('${c.id}')" style="font-size:12px; padding:8px 10px;" title="Copy Resend Inbound Webhook URL">
+                  <button type="button" class="btn-console-outline" onclick="copyClientWebhookUrl('${c.id}')" style="flex:1 1 auto; justify-content:center; font-size:12px; padding:8px 10px;" title="Copy Resend Inbound Webhook URL">
                     Webhook 🔗
                   </button>
                 </div>
@@ -5381,7 +5658,7 @@
             <p style="font-size:12.5px; color:#71717a; max-width:280px; margin:0;">Enter client details, Resend API key &amp; configure branded webmail instantly.</p>
             <span style="font-size:11px; font-family:var(--mono); color:#2563eb; background:#ffffff; border:1px solid #bfdbfe; padding:4px 12px; border-radius:12px; font-weight:700;">Click to Add &rarr;</span>
           </div>
-        </div>`;
+        </div></div>`;
 
         listEl.innerHTML = html;
       }
