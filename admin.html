@@ -2033,7 +2033,7 @@
       const _nativeConfirm = window.confirm.bind(window);
       window.confirm = function (msg) {
         const now = Date.now();
-        if (now - lastDialogTimestamp < 600) {
+        if (now - lastDialogTimestamp < 120) {
           return false;
         }
         lastDialogTimestamp = now;
@@ -2043,7 +2043,7 @@
       const _nativeAlert = window.alert.bind(window);
       window.alert = function (msg) {
         const now = Date.now();
-        if (now - lastDialogTimestamp < 600) {
+        if (now - lastDialogTimestamp < 120) {
           return;
         }
         lastDialogTimestamp = now;
@@ -3210,97 +3210,189 @@
           .replace(/'/g, '&#039;');
       }
 
+      let _pendingKvMutations = 0;
+
+      function matchesRecordId(item, id, emailId) {
+        if (!item) return false;
+        const sId = id ? String(id) : '';
+        const sEmailId = emailId ? String(emailId) : '';
+        if (sId && (String(item.id) === sId || String(item.emailId || '') === sId)) return true;
+        if (sEmailId && (String(item.emailId || '') === sEmailId || String(item.id) === sEmailId)) return true;
+        return false;
+      }
+
+      function getRawReceivedEmailsList() {
+        try {
+          const raw = JSON.parse(localStorage.getItem('zenstro_received_emails') || '[]');
+          return Array.isArray(raw) ? raw.filter(i => !isFakeItem(i)) : [];
+        } catch (e) {
+          return [];
+        }
+      }
+
+      function saveRawReceivedEmailsList(items) {
+        const clean = (items || []).filter(i => !isFakeItem(i));
+        localStorage.setItem('zenstro_received_emails', JSON.stringify(clean));
+      }
+
+      function applyServerSnapshot(data) {
+        if (!data) return;
+        if (Array.isArray(data.inquiries)) {
+          localStorage.setItem('zenstro_inquiries', JSON.stringify(data.inquiries.filter(i => !isFakeItem(i) && (isSoleOwnerSession || !isZenstroInItem(i)))));
+        }
+        if (Array.isArray(data.receivedEmails)) {
+          localStorage.setItem('zenstro_received_emails', JSON.stringify(data.receivedEmails.filter(r => !isFakeItem(r) && (isSoleOwnerSession || !isZenstroInItem(r)))));
+        }
+        if (Array.isArray(data.sentEmails)) {
+          localStorage.setItem('zenstro_sent_emails', JSON.stringify(dedupeSentList(data.sentEmails).filter(s => isSoleOwnerSession || !isZenstroInItem(s))));
+        }
+        if (Array.isArray(data.trash)) {
+          localStorage.setItem('zenstro_trash', JSON.stringify(data.trash.filter(t => !isFakeItem(t) && (isSoleOwnerSession || !isZenstroInItem(t)))));
+        }
+        render();
+      }
+
       // Move Item to Delete Bin (Trash)
-      function moveToTrash(id, type) {
+      async function moveToTrash(id, type) {
         if (!confirm('Move this item to the Delete Bin?')) return;
 
         let movedItem = null;
         if (type === 'sent') {
           const sent = getSentEmails();
-          const target = sent.find(s => s.id === id);
+          const target = sent.find(s => matchesRecordId(s, id));
           if (target) {
             movedItem = Object.assign({}, target, { originalType: 'sent', trashedAt: new Date().toISOString() });
-            saveSentEmails(sent.filter(s => s.id !== id));
+            saveSentEmails(sent.filter(s => !matchesRecordId(s, id, target.emailId)));
           }
         } else {
           const inq = getInquiries();
-          const target = inq.find(i => i.id === id);
+          const rec = getRawReceivedEmailsList();
+          const targetInq = inq.find(i => matchesRecordId(i, id));
+          const targetRec = rec.find(r => matchesRecordId(r, id));
+          const target = targetInq || targetRec;
           if (target) {
             movedItem = Object.assign({}, target, { originalType: 'inquiry', trashedAt: new Date().toISOString() });
-            saveInquiries(inq.filter(i => i.id !== id));
+            saveRawReceivedEmailsList(rec.filter(r => !matchesRecordId(r, id, target.emailId)));
+            saveInquiries(inq.filter(i => !matchesRecordId(i, id, target.emailId)));
           }
         }
 
         if (movedItem) {
-          const trash = getTrash();
+          const trash = getTrash().filter(t => !matchesRecordId(t, movedItem.id, movedItem.emailId));
           trash.unshift(movedItem);
           saveTrash(trash);
+          showAdminToast('Moved to Delete Bin');
 
-          // Sync with remote Cloudflare KV
-          fetch('/api/inquiries', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'trash', id, type })
-          }).catch(() => {});
+          _pendingKvMutations++;
+          try {
+            const res = await fetch('/api/inquiries', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Zenstro-User': currentAdminEmail
+              },
+              body: JSON.stringify({ action: 'trash', id: movedItem.id || id, emailId: movedItem.emailId || null, type })
+            });
+            if (res.ok) {
+              const data = await res.json();
+              applyServerSnapshot(data);
+            }
+          } catch (e) {
+            console.warn('Remote trash error:', e);
+          } finally {
+            _pendingKvMutations = Math.max(0, _pendingKvMutations - 1);
+          }
+        } else {
+          showAdminToast('Item not found locally, refreshing…', false);
+          await syncWithCloudflare();
         }
       }
 
       // Restore Item from Delete Bin
-      function restoreFromTrash(id) {
+      async function restoreFromTrash(id) {
         const trash = getTrash();
-        const target = trash.find(t => t.id === id);
+        const target = trash.find(t => matchesRecordId(t, id));
         if (!target) return;
 
-        const updatedTrash = trash.filter(t => t.id !== id);
+        const updatedTrash = trash.filter(t => !matchesRecordId(t, id, target.emailId));
         saveTrash(updatedTrash);
 
         const restoredItem = Object.assign({}, target);
-        const origType = restoredItem.originalType || (restoredItem.to ? 'sent' : 'inquiry');
+        const origType = restoredItem.originalType || (restoredItem.to && !restoredItem.from ? 'sent' : 'inquiry');
         delete restoredItem.originalType;
         delete restoredItem.trashedAt;
 
         if (origType === 'sent') {
-          const sent = getSentEmails();
+          const sent = getSentEmails().filter(s => !matchesRecordId(s, restoredItem.id, restoredItem.emailId));
           sent.unshift(restoredItem);
           saveSentEmails(sent);
         } else {
-          const inq = getInquiries();
+          if (restoredItem.source === 'email_inbound') {
+            const rec = getRawReceivedEmailsList().filter(r => !matchesRecordId(r, restoredItem.id, restoredItem.emailId));
+            rec.unshift(restoredItem);
+            saveRawReceivedEmailsList(rec);
+          }
+          const inq = getInquiries().filter(i => !matchesRecordId(i, restoredItem.id, restoredItem.emailId));
           inq.unshift(restoredItem);
           saveInquiries(inq);
         }
+        showAdminToast('Restored from Delete Bin');
 
-        // Sync with remote Cloudflare KV
-        fetch('/api/inquiries', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'restore', id })
-        }).catch(() => {});
+        _pendingKvMutations++;
+        try {
+          const res = await fetch('/api/inquiries', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Zenstro-User': currentAdminEmail
+            },
+            body: JSON.stringify({ action: 'restore', id: target.id || id, emailId: target.emailId || null })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            applyServerSnapshot(data);
+          }
+        } catch (e) {
+          console.warn('Remote restore error:', e);
+        } finally {
+          _pendingKvMutations = Math.max(0, _pendingKvMutations - 1);
+        }
       }
 
       // Permanent Deletion from Delete Bin
-      function permanentlyDelete(id, emailId) {
+      async function permanentlyDelete(id, emailId) {
         if (!confirm('Are you sure you want to PERMANENTLY delete this record? This action cannot be undone.')) return;
 
-        const updatedTrash = getTrash().filter(t => t.id !== id && (!emailId || t.emailId !== emailId));
+        const updatedTrash = getTrash().filter(t => !matchesRecordId(t, id, emailId));
         saveTrash(updatedTrash);
+        saveRawReceivedEmailsList(getRawReceivedEmailsList().filter(r => !matchesRecordId(r, id, emailId)));
+        saveInquiries(getInquiries().filter(i => !matchesRecordId(i, id, emailId)));
+        saveSentEmails(getSentEmails().filter(s => !matchesRecordId(s, id, emailId)));
+        showAdminToast('Permanently deleted');
 
-        // Also ensure cleaned from inquiries/sent in case
-        const updatedInq = getInquiries().filter(i => i.id !== id);
-        saveInquiries(updatedInq);
-
-        const updatedSent = getSentEmails().filter(s => s.id !== id && (!emailId || s.emailId !== emailId));
-        saveSentEmails(updatedSent);
-
-        // Sync with remote Cloudflare KV
-        fetch('/api/inquiries', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'permanent_delete', id, emailId })
-        }).catch(() => {});
+        _pendingKvMutations++;
+        try {
+          const res = await fetch('/api/inquiries', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Zenstro-User': currentAdminEmail
+            },
+            body: JSON.stringify({ action: 'permanent_delete', id, emailId: emailId || null })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            applyServerSnapshot(data);
+          }
+        } catch (e) {
+          console.warn('Remote permanent delete error:', e);
+        } finally {
+          _pendingKvMutations = Math.max(0, _pendingKvMutations - 1);
+        }
       }
 
       // Empty Delete Bin
-      function emptyTrashBin() {
+      async function emptyTrashBin() {
         const trash = getTrash();
         if (trash.length === 0) {
           alert('Delete Bin is already empty.');
@@ -3308,11 +3400,20 @@
         }
         if (confirm(`Are you sure you want to permanently delete all ${trash.length} items in the Delete Bin? This action is permanent and cannot be undone.`)) {
           saveTrash([]);
-          fetch('/api/inquiries', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'empty_trash' })
-          }).catch(() => {});
+          showAdminToast('Delete Bin emptied');
+          _pendingKvMutations++;
+          try {
+            await fetch('/api/inquiries', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Zenstro-User': currentAdminEmail
+              },
+              body: JSON.stringify({ action: 'empty_trash' })
+            });
+          } catch (e) {} finally {
+            _pendingKvMutations = Math.max(0, _pendingKvMutations - 1);
+          }
         }
       }
       window.emptyTrashBin = emptyTrashBin;
@@ -3726,14 +3827,28 @@
             const id = btn.dataset.id;
             const cur = btn.dataset.status;
             const nextStatus = cur === 'replied' ? 'new' : 'replied';
+            let matchedEmailId = null;
             const updated = getInquiries().map(i => {
-              if (i.id === id) {
+              if (String(i.id) === String(id) || (i.emailId && String(i.emailId) === String(id))) {
+                if (i.emailId) matchedEmailId = i.emailId;
                 return Object.assign({}, i, { status: nextStatus });
               }
               return i;
             });
             saveInquiries(updated);
-            updateRemoteStatus(id, nextStatus);
+            try {
+              const rec = JSON.parse(localStorage.getItem('zenstro_received_emails') || '[]');
+              const updatedRec = rec.map(r => {
+                if (String(r.id) === String(id) || (r.emailId && String(r.emailId) === String(id))) {
+                  if (r.emailId) matchedEmailId = r.emailId;
+                  return Object.assign({}, r, { status: nextStatus });
+                }
+                return r;
+              });
+              localStorage.setItem('zenstro_received_emails', JSON.stringify(updatedRec));
+            } catch (e) {}
+            updateRemoteStatus(id, nextStatus, matchedEmailId);
+            render();
           });
         });
 
@@ -4133,11 +4248,12 @@
       // Remote Cloudflare KV Sync Helpers
       const cfBadge = document.getElementById('cf-storage-badge');
       async function syncWithCloudflare() {
+        if (_pendingKvMutations > 0) return;
         try {
           const res = await fetch('/api/inquiries', {
             headers: { 'X-Zenstro-User': currentAdminEmail }
           });
-          if (res.ok) {
+          if (res.ok && _pendingKvMutations === 0) {
             const data = await res.json();
             if (data.storage === 'cloudflare_kv') {
               if (cfBadge) {
@@ -4145,6 +4261,7 @@
                 cfBadge.style.background = '#dcfce7';
                 cfBadge.style.color = '#15803d';
               }
+              applyServerSnapshot(data);
             } else {
               if (cfBadge) {
                 cfBadge.textContent = 'Storage: Local / Cloudflare Ready';
@@ -4152,59 +4269,6 @@
                 cfBadge.style.color = '#2563eb';
               }
             }
-
-            // Sync inquiries
-            if (data.inquiries && Array.isArray(data.inquiries)) {
-              const cleanRemoteInq = data.inquiries.filter(i => !isFakeItem(i));
-              const local = getInquiries();
-              const map = new Map();
-              cleanRemoteInq.forEach(i => map.set(i.id, i));
-              local.forEach(i => {
-                if (!map.has(i.id)) map.set(i.id, i);
-              });
-              const merged = Array.from(map.values()).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-              localStorage.setItem('zenstro_inquiries', JSON.stringify(merged));
-            }
-
-            // Sync sent emails
-            if (data.sentEmails && Array.isArray(data.sentEmails)) {
-              const cleanRemoteSent = data.sentEmails.filter(s => !isFakeItem(s));
-              const localSent = getSentEmails();
-              const sentMap = new Map();
-              const getKey = (s) => (s && s.emailId) ? ('resend_' + s.emailId) : ('id_' + (s ? s.id : Math.random()));
-              cleanRemoteSent.forEach(s => {
-                if (s) sentMap.set(getKey(s), s);
-              });
-              localSent.forEach(s => {
-                if (s) {
-                  const k = getKey(s);
-                  if (!sentMap.has(k)) sentMap.set(k, s);
-                }
-              });
-              const mergedSent = dedupeSentList(Array.from(sentMap.values())).sort((a, b) => new Date(b.sentAt) - new Date(a.sentAt));
-              localStorage.setItem('zenstro_sent_emails', JSON.stringify(mergedSent));
-            }
-
-            // Sync received domain emails
-            if (data.receivedEmails && Array.isArray(data.receivedEmails)) {
-              const cleanRemoteRec = data.receivedEmails.filter(r => !isFakeItem(r) && (isSoleOwnerSession || !isZenstroInItem(r)));
-              localStorage.setItem('zenstro_received_emails', JSON.stringify(cleanRemoteRec));
-            }
-
-            // Sync trash
-            if (data.trash && Array.isArray(data.trash)) {
-              const cleanRemoteTrash = data.trash.filter(t => !isFakeItem(t));
-              const localTrash = getTrash();
-              const trashMap = new Map();
-              cleanRemoteTrash.forEach(t => trashMap.set(t.id, t));
-              localTrash.forEach(t => {
-                if (!trashMap.has(t.id)) trashMap.set(t.id, t);
-              });
-              const mergedTrash = Array.from(trashMap.values()).sort((a, b) => new Date(b.trashedAt || 0) - new Date(a.trashedAt || 0));
-              localStorage.setItem('zenstro_trash', JSON.stringify(mergedTrash));
-            }
-
-            render();
           }
         } catch (e) {
           if (cfBadge) {
@@ -4275,11 +4339,14 @@
         syncInboundBtn.addEventListener('click', () => syncResendInbound(true));
       }
 
-      function updateRemoteStatus(id, newStatus) {
+      function updateRemoteStatus(id, newStatus, emailId) {
         fetch('/api/inquiries', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'update_status', id, status: newStatus })
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Zenstro-User': currentAdminEmail
+          },
+          body: JSON.stringify({ action: 'update_status', id, emailId: emailId || null, status: newStatus })
         }).catch(() => {});
       }
 
@@ -4924,7 +4991,13 @@
 
       function replyToCurrentViewingEmail() {
         if (!currentViewingEmailId) return;
-        const item = getInquiries().find(i => String(i.id) === String(currentViewingEmailId) || String(i.emailId) === String(currentViewingEmailId));
+        let item = getInquiries().find(i => String(i.id) === String(currentViewingEmailId) || String(i.emailId) === String(currentViewingEmailId));
+        if (!item) {
+          try {
+            const rec = JSON.parse(localStorage.getItem('zenstro_received_emails') || '[]');
+            item = rec.find(i => String(i.id) === String(currentViewingEmailId) || String(i.emailId) === String(currentViewingEmailId));
+          } catch(e) {}
+        }
         if (!item) return;
 
         closeEmailViewModal();
@@ -4984,7 +5057,13 @@
           if (!currentViewingEmailId) return;
           const id = currentViewingEmailId;
           const inq = getInquiries();
-          const target = inq.find(i => String(i.id) === String(id) || String(i.emailId) === String(id));
+          let target = inq.find(i => String(i.id) === String(id) || String(i.emailId) === String(id));
+          if (!target) {
+            try {
+              const rec = JSON.parse(localStorage.getItem('zenstro_received_emails') || '[]');
+              target = rec.find(i => String(i.id) === String(id) || String(i.emailId) === String(id));
+            } catch (e) {}
+          }
           if (!target) return;
 
           const nextStatus = target.status === 'replied' ? 'new' : 'replied';
@@ -5007,7 +5086,7 @@
             localStorage.setItem('zenstro_received_emails', JSON.stringify(updatedRec));
           } catch(e) {}
 
-          updateRemoteStatus(target.id, nextStatus);
+          updateRemoteStatus(target.id, nextStatus, target.emailId || null);
 
           const statusBadge = document.getElementById('ev-status-badge');
           if (statusBadge) {

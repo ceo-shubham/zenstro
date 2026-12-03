@@ -544,6 +544,7 @@ async function syncResendInbound(env, requesterEmail = '') {
 
     let recList = [];
     let inqList = [];
+    let trashList = [];
     if (env && env.ZENSTRO_KV) {
       try {
         const rawRec = await env.ZENSTRO_KV.get('zenstro_received_emails');
@@ -551,6 +552,9 @@ async function syncResendInbound(env, requesterEmail = '') {
 
         const rawInq = await env.ZENSTRO_KV.get('zenstro_inquiries');
         if (rawInq) inqList = JSON.parse(rawInq);
+
+        const rawTrash = await env.ZENSTRO_KV.get('zenstro_trash');
+        if (rawTrash) trashList = JSON.parse(rawTrash);
       } catch (e) {}
     }
 
@@ -558,7 +562,11 @@ async function syncResendInbound(env, requesterEmail = '') {
 
     for (const item of items) {
       const emailId = item.id;
-      const alreadyExists = recList.some(r => r.emailId === emailId || r.id === 'inbound_' + String(emailId).replace(/-/g, '').slice(0, 14));
+      const derivedId = 'inbound_' + String(emailId).replace(/-/g, '').slice(0, 14);
+      const alreadyExists =
+        recList.some(r => r.emailId === emailId || r.id === derivedId) ||
+        inqList.some(i => i.emailId === emailId || i.id === derivedId) ||
+        trashList.some(t => t.emailId === emailId || t.id === derivedId);
 
       if (!alreadyExists) {
         let bodyText = '';

@@ -170,21 +170,20 @@ export async function onRequestPost(context) {
       return new Response(JSON.stringify({ success: true, inquiries: list }), { status: 200, headers: CORS_HEADERS });
     }
 
+    const matchesTarget = (item) => {
+      if (!item) return false;
+      const sId = id ? String(id) : '';
+      const sEmailId = emailId ? String(emailId) : '';
+      if (sId && (String(item.id) === sId || String(item.emailId || '') === sId)) return true;
+      if (sEmailId && (String(item.emailId || '') === sEmailId || String(item.id) === sEmailId)) return true;
+      return false;
+    };
+
     // 2. UPDATE STATUS (new / read / replied)
     if (action === 'update_status' || action === 'mark_read') {
       const targetStatus = status || 'read';
-      list = list.map(item => {
-        if (item.id === id || (emailId && item.emailId === emailId)) {
-          return Object.assign({}, item, { status: targetStatus });
-        }
-        return item;
-      });
-      recList = recList.map(item => {
-        if (item.id === id || (emailId && item.emailId === emailId)) {
-          return Object.assign({}, item, { status: targetStatus });
-        }
-        return item;
-      });
+      list = list.map(item => matchesTarget(item) ? Object.assign({}, item, { status: targetStatus }) : item);
+      recList = recList.map(item => matchesTarget(item) ? Object.assign({}, item, { status: targetStatus }) : item);
       await env.ZENSTRO_KV.put('zenstro_inquiries', JSON.stringify(list));
       await env.ZENSTRO_KV.put('zenstro_received_emails', JSON.stringify(recList));
       return new Response(JSON.stringify({ success: true, inquiries: list, receivedEmails: recList }), {
@@ -200,26 +199,26 @@ export async function onRequestPost(context) {
 
       if (originalType === 'sent' || String(id).startsWith('sent_')) {
         originalType = 'sent';
-        const foundIdx = sentList.findIndex(item => item.id === id || (emailId && item.emailId === emailId));
+        const foundIdx = sentList.findIndex(matchesTarget);
         if (foundIdx !== -1) {
           targetItem = sentList.splice(foundIdx, 1)[0];
         }
       } else {
-        const foundIdx = list.findIndex(item => item.id === id || (emailId && item.emailId === emailId));
+        const foundIdx = list.findIndex(matchesTarget);
         if (foundIdx !== -1) {
           targetItem = list.splice(foundIdx, 1)[0];
         }
-        const recIdx = recList.findIndex(item => item.id === id || (emailId && item.emailId === emailId));
+        const recIdx = recList.findIndex(matchesTarget);
         if (recIdx !== -1) {
-          recList.splice(recIdx, 1);
+          const recRemoved = recList.splice(recIdx, 1)[0];
+          if (!targetItem) targetItem = recRemoved;
         }
       }
 
       if (targetItem) {
         targetItem.trashedAt = new Date().toISOString();
         targetItem.originalType = originalType;
-        // Avoid duplicate in trash
-        trashList = trashList.filter(t => t.id !== targetItem.id && (!emailId || t.emailId !== emailId));
+        trashList = trashList.filter(t => !matchesTarget(t) && t.id !== targetItem.id);
         trashList.unshift(targetItem);
         if (trashList.length > 500) trashList = trashList.slice(0, 500);
 
@@ -227,6 +226,22 @@ export async function onRequestPost(context) {
         await env.ZENSTRO_KV.put('zenstro_received_emails', JSON.stringify(recList));
         await env.ZENSTRO_KV.put('zenstro_sent_emails', JSON.stringify(sentList));
         await env.ZENSTRO_KV.put('zenstro_trash', JSON.stringify(trashList));
+
+        // Also remove from client workspace inbox if inbound email
+        if (originalType !== 'sent') {
+          for (const cKey of ['client_zenstro_inbox', 'client_zenstro-in_inbox', 'client_easeyourfiling_inbox']) {
+            try {
+              const rawC = await env.ZENSTRO_KV.get(cKey);
+              if (rawC) {
+                const cArr = JSON.parse(rawC);
+                const nextCArr = cArr.filter(c => !matchesTarget(c));
+                if (nextCArr.length !== cArr.length) {
+                  await env.ZENSTRO_KV.put(cKey, JSON.stringify(nextCArr));
+                }
+              }
+            } catch (e) {}
+          }
+        }
       }
 
       return new Response(
@@ -243,18 +258,21 @@ export async function onRequestPost(context) {
 
     // 4. RESTORE FROM TRASH
     if (action === 'restore') {
-      const foundIdx = trashList.findIndex(item => item.id === id);
+      const foundIdx = trashList.findIndex(matchesTarget);
       if (foundIdx !== -1) {
         const item = trashList.splice(foundIdx, 1)[0];
-        const origType = item.originalType || (item.to ? 'sent' : 'inquiry');
+        const origType = item.originalType || (item.to && !item.from ? 'sent' : 'inquiry');
         delete item.trashedAt;
         delete item.originalType;
 
         if (origType === 'sent') {
+          sentList = sentList.filter(s => !matchesTarget(s));
           sentList.unshift(item);
         } else {
+          list = list.filter(i => !matchesTarget(i));
           list.unshift(item);
           if (item.source === 'email_inbound') {
+            recList = recList.filter(r => !matchesTarget(r));
             recList.unshift(item);
           }
         }
@@ -279,10 +297,10 @@ export async function onRequestPost(context) {
 
     // 5. PERMANENT DELETE (from trash or by id)
     if (action === 'permanent_delete') {
-      trashList = trashList.filter(item => item.id !== id && (!emailId || item.emailId !== emailId));
-      list = list.filter(item => item.id !== id && (!emailId || item.emailId !== emailId));
-      recList = recList.filter(item => item.id !== id && (!emailId || item.emailId !== emailId));
-      sentList = sentList.filter(item => item.id !== id && (!emailId || item.emailId !== emailId));
+      trashList = trashList.filter(item => !matchesTarget(item));
+      list = list.filter(item => !matchesTarget(item));
+      recList = recList.filter(item => !matchesTarget(item));
+      sentList = sentList.filter(item => !matchesTarget(item));
 
       await env.ZENSTRO_KV.put('zenstro_inquiries', JSON.stringify(list));
       await env.ZENSTRO_KV.put('zenstro_received_emails', JSON.stringify(recList));

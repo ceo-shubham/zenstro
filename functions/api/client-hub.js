@@ -497,6 +497,14 @@ export async function onRequestGet(context) {
           const resendData = await resendRes.json();
           if (resendData && Array.isArray(resendData.data)) {
             const seen = new Set(emails.map(e => String(e.id || e.emailId)));
+            if (env && env.ZENSTRO_KV) {
+              try {
+                const rawTr = await env.ZENSTRO_KV.get(`client_${clientId}_trash`);
+                if (rawTr) JSON.parse(rawTr).forEach(t => { if (t.id) seen.add(String(t.id)); if (t.emailId) seen.add(String(t.emailId)); });
+                const rawSp = await env.ZENSTRO_KV.get(`client_${clientId}_spam`);
+                if (rawSp) JSON.parse(rawSp).forEach(s => { if (s.id) seen.add(String(s.id)); if (s.emailId) seen.add(String(s.emailId)); });
+              } catch (e) {}
+            }
             for (const item of resendData.data) {
               const id = item.id || item.email_id;
               const itemTo = Array.isArray(item.to) ? item.to.join(', ') : (item.to || `official@${config.domain}`);

@@ -3045,7 +3045,7 @@
         const cOut = JSON.parse(localStorage.getItem('zenstro_cache_sent_' + clientId) || '[]');
         const cTr = JSON.parse(localStorage.getItem('zenstro_cache_trash_' + clientId) || '[]');
         if (Array.isArray(cIn) && cIn.length) allInboxEmails = cIn;
-        else allInboxEmails = getFallbackSeedEmails();
+        else allInboxEmails = [];
         if (Array.isArray(cOut) && cOut.length) allSentEmails = cOut;
         if (Array.isArray(cTr) && cTr.length) allTrashEmails = cTr;
         updateBadges();
@@ -3082,36 +3082,35 @@
         if (navEl) navEl.classList.add('active');
 
         const catTabs = document.getElementById('category-tabs');
-        const binNotice = document.getElementById('bin-notice-bar');
-        const noticeText = document.getElementById('bin-notice-text');
-        const btnEmpty = document.getElementById('btn-empty-folder');
+        const binPill = document.getElementById('btn-action-empty-bin');
+        const binPillText = document.getElementById('btn-empty-bin-text');
 
         if (folder === 'inbox') {
           if (catTabs) catTabs.style.display = 'flex';
-          if (binNotice) binNotice.style.display = 'none';
+          if (binPill) binPill.style.display = 'none';
           fetchInbox();
         } else if (folder === 'sent') {
           if (catTabs) catTabs.style.display = 'none';
-          if (binNotice) binNotice.style.display = 'none';
+          if (binPill) binPill.style.display = 'none';
           fetchSent();
         } else if (folder === 'trash') {
           if (catTabs) catTabs.style.display = 'none';
-          if (binNotice) {
-            binNotice.style.display = 'flex';
-            if (noticeText) noticeText.textContent = 'Messages in Bin can be restored or deleted forever.';
-            if (btnEmpty) btnEmpty.textContent = 'Empty Bin now';
+          if (binPill) {
+            binPill.style.display = 'inline-flex';
+            binPill.title = 'Empty Bin';
+            if (binPillText) binPillText.textContent = 'Empty Bin now';
           }
           fetchTrash();
         } else if (folder === 'spam') {
           if (catTabs) catTabs.style.display = 'none';
-          if (binNotice) {
-            binNotice.style.display = 'flex';
-            if (noticeText) noticeText.textContent = 'Messages in Spam that are more than 30 days old will be deleted automatically.';
-            if (btnEmpty) btnEmpty.textContent = 'Empty Spam now';
+          if (binPill) {
+            binPill.style.display = 'inline-flex';
+            binPill.title = 'Empty Spam';
+            if (binPillText) binPillText.textContent = 'Empty Spam now';
           }
         } else {
           if (catTabs) catTabs.style.display = 'none';
-          if (binNotice) binNotice.style.display = 'none';
+          if (binPill) binPill.style.display = 'none';
         }
 
         syncPortalFilterBarVisibility();
@@ -3157,11 +3156,7 @@
           const data = await res.json();
           if (data.success && Array.isArray(data.emails)) {
             const safeEmails = isSoleOwner ? data.emails : data.emails.filter(e => !isZenstroInItem(e));
-            if (safeEmails.length > 0) {
-              allInboxEmails = safeEmails;
-            } else if (!allInboxEmails.length) {
-              allInboxEmails = getFallbackSeedEmails();
-            }
+            allInboxEmails = safeEmails;
             try { localStorage.setItem('zenstro_cache_inbox_' + clientId, JSON.stringify(allInboxEmails)); } catch (e) {}
             updateBadges();
             if (currentFolder === 'inbox') renderTable();
@@ -3170,7 +3165,7 @@
         } catch (e) {
           console.warn('Inbox fetch fallback to secondary endpoint:', e);
           try {
-            const fbRes = await fetch('/api/inbound-email?action=list');
+            const fbRes = await fetch('/api/inbound-email?action=list', { headers: { 'X-Zenstro-User': currentUserEmail } });
             const fbData = await fbRes.json();
             if (fbData.success && Array.isArray(fbData.emails) && fbData.emails.length > 0) {
               allInboxEmails = fbData.emails;
@@ -3267,8 +3262,9 @@
       window.restoreMessage = async function(id) {
         const ids = Array.isArray(id) ? id : [id];
         const idSet = new Set(ids.map(String));
+        const wasSpam = (currentFolder === 'spam');
 
-        if (currentFolder === 'spam') {
+        if (wasSpam) {
           const toRestore = allSpamEmails.filter(e => idSet.has(String(e.id || e.emailId)));
           allSpamEmails = allSpamEmails.filter(e => !idSet.has(String(e.id || e.emailId)));
           toRestore.forEach(item => allInboxEmails.unshift(item));
@@ -3289,7 +3285,10 @@
         showToast('Restored to Inbox.');
 
         try {
-          await fetch(`/api/client-hub?action=delete&client=${clientId}`, {
+          const restoreEndpoint = (wasSpam)
+            ? `/api/client-hub?action=unmark_spam&client=${clientId}`
+            : `/api/client-hub?action=delete&client=${clientId}`;
+          await fetch(restoreEndpoint, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-Zenstro-User': currentUserEmail },
             body: JSON.stringify({ ids, restore: true })
@@ -3325,16 +3324,17 @@
         } catch (err) {}
       };
 
-      window.emptyCurrentNoticeFolder = function() {
+      window.emptyCurrentNoticeFolder = async function() {
         if (currentFolder === 'spam') {
           allSpamEmails = [];
           saveSpamState();
           showToast('Spam emptied.');
         } else {
           allTrashEmails = [];
+          try { localStorage.setItem('zenstro_cache_trash_' + clientId, '[]'); } catch (e) {}
           showToast('Bin emptied.');
           try {
-            fetch(`/api/client-hub?action=empty_trash&client=${clientId}`, {
+            await fetch(`/api/client-hub?action=empty_trash&client=${clientId}`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', 'X-Zenstro-User': currentUserEmail }
             });
@@ -3401,7 +3401,7 @@
       };
 
       // Spam Feature
-      window.markAsSpam = function(id) {
+      window.markAsSpam = async function(id) {
         const ids = Array.isArray(id) ? id : [id];
         const idSet = new Set(ids.map(String));
         const moved = allInboxEmails.filter(e => idSet.has(String(e.id || e.emailId)));
@@ -3413,6 +3413,14 @@
         updateBadges();
         renderTable();
         showToast('Reported as spam and moved.');
+
+        try {
+          await fetch(`/api/client-hub?action=spam&client=${clientId}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Zenstro-User': currentUserEmail },
+            body: JSON.stringify({ ids })
+          });
+        } catch (err) {}
       };
 
       // Selection & Bulk Actions
