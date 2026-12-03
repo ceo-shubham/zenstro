@@ -4323,9 +4323,14 @@
         }
       }
 
+      let _resendSyncInFlight = false;
+      let _lastResendSyncAt = 0;
       async function syncResendInbound(manual = false) {
+        if (_resendSyncInFlight || _pendingKvMutations > 0) return;
+        _resendSyncInFlight = true;
+        _lastResendSyncAt = Date.now();
         const btn = document.getElementById('btn-sync-inbox-direct') || document.getElementById('btn-sync-inbound');
-        if (btn) {
+        if (btn && manual) {
           btn.disabled = true;
           btn.textContent = 'Syncing Resend…';
         }
@@ -4357,23 +4362,24 @@
           if (data) {
             await syncWithCloudflare();
             render();
-            if (btn) {
-              const count = data.added !== undefined ? data.added : (data.count || 0);
-              btn.textContent = manual ? `✓ Synced (${count})` : '✓ Synced';
+            if (btn && manual) {
+              const count = data.addedCount !== undefined ? data.addedCount : (data.added !== undefined ? data.added : (data.count || 0));
+              btn.textContent = `✓ Synced (${count})`;
               setTimeout(() => {
                 if (btn) {
                   btn.textContent = btn.id === 'btn-sync-inbox-direct' ? 'Sync Resend Inbox ↻' : 'Sync Inbound ↻';
                 }
               }, 3000);
             }
-          } else {
-            if (btn) btn.textContent = btn.id === 'btn-sync-inbox-direct' ? 'Sync Resend Inbox ↻' : 'Sync Inbound ↻';
+          } else if (btn && manual) {
+            btn.textContent = btn.id === 'btn-sync-inbox-direct' ? 'Sync Resend Inbox ↻' : 'Sync Inbound ↻';
           }
         } catch (e) {
           console.warn('Sync Resend error:', e);
-          if (btn) btn.textContent = btn.id === 'btn-sync-inbox-direct' ? 'Sync Resend Inbox ↻' : 'Sync Inbound ↻';
+          if (btn && manual) btn.textContent = btn.id === 'btn-sync-inbox-direct' ? 'Sync Resend Inbox ↻' : 'Sync Inbound ↻';
         } finally {
-          if (btn) btn.disabled = false;
+          _resendSyncInFlight = false;
+          if (btn && manual) btn.disabled = false;
         }
       }
 
@@ -5228,9 +5234,12 @@
       // Startup: 3. Fetch Showcase & Cloudflare Data
       fetchShowcaseData();
 
-      // Startup: 4. Cloudflare KV sync and continuous polling
-      syncWithCloudflare();
-      setInterval(syncWithCloudflare, 25000);
+      // Startup: 4. Cloudflare KV & Resend Receiving sync on page load/refresh, polling, and tab focus
+      syncWithCloudflare().then(() => syncResendInbound(false));
+      setInterval(() => syncResendInbound(false), 25000);
+      window.addEventListener('focus', () => {
+        if (Date.now() - _lastResendSyncAt > 8000) syncResendInbound(false);
+      });
 
       // ============ TAB: MANAGED CLIENT PORTALS (DYNAMIC + PROVISIONING) ============
       let cachedClientsList = null;

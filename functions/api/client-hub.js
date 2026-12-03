@@ -581,12 +581,15 @@ export async function onRequestGet(context) {
           if (clientId === 'easeyourfiling') {
             isMatch = itemTo.includes('easeyourfiling') || itemFrom.includes('easeyourfiling') || itemSubj.includes('easeyourfiling');
           } else if (clientId === 'zenstro-in') {
-            isMatch = itemTo.includes('zenstro.in') || itemFrom.includes('zenstro.in') || (allowAllZenstroDomains && (itemTo.includes('zenstro.space') || itemFrom.includes('zenstro.space')));
+            isMatch = isExactZenstroIn(itemTo) || isExactZenstroIn(itemFrom) || (allowAllZenstroDomains && (itemTo.includes('zenstro.space') || itemFrom.includes('zenstro.space')));
           } else if (clientId === 'zenstro') {
             const isSpaceOrGeneric = itemTo.includes('zenstro.space') || itemFrom.includes('zenstro.space') || ((itemTo.includes('zenstro') || itemSubj.includes('zenstro')) && !itemTo.includes('zenstro.in'));
-            isMatch = isSpaceOrGeneric || (allowAllZenstroDomains && (itemTo.includes('zenstro.in') || itemFrom.includes('zenstro.in')));
+            isMatch = isSpaceOrGeneric || (allowAllZenstroDomains && (isExactZenstroIn(itemTo) || isExactZenstroIn(itemFrom)));
           } else {
-            isMatch = itemTo.includes(config.domain) || itemFrom.includes(config.domain);
+            const recDom = extractDomainFromAddress(itemTo);
+            const fromDom = extractDomainFromAddress(itemFrom);
+            const cfgDom = String(config.domain || '').toLowerCase();
+            isMatch = Boolean(cfgDom && (recDom === cfgDom || fromDom === cfgDom));
           }
 
           if (isMatch) {
@@ -614,8 +617,8 @@ export async function onRequestGet(context) {
       }
     }
 
-    // C. Also sync directly with Resend Receiving API if requested or if inbox is empty
-    const shouldSync = url.searchParams.get('sync') === 'true' || emails.length === 0;
+    // C. Re-check Resend Receiving API on every inbox load/refresh (unless explicitly sync=false)
+    const shouldSync = url.searchParams.get('sync') !== 'false';
     if (shouldSync && resendApiKey) {
       try {
         const resendRes = await fetch('https://api.resend.com/emails/receiving', {
@@ -635,49 +638,92 @@ export async function onRequestGet(context) {
                 if (rawTr) JSON.parse(rawTr).forEach(t => { if (t.id) seen.add(String(t.id)); if (t.emailId) seen.add(String(t.emailId)); });
                 const rawSp = await env.ZENSTRO_KV.get(`client_${clientId}_spam`);
                 if (rawSp) JSON.parse(rawSp).forEach(s => { if (s.id) seen.add(String(s.id)); if (s.emailId) seen.add(String(s.emailId)); });
+                if (clientId === 'zenstro' || clientId === 'zenstro-in') {
+                  const rawGlobalTr = await env.ZENSTRO_KV.get('zenstro_trash');
+                  if (rawGlobalTr) JSON.parse(rawGlobalTr).forEach(t => { if (t.id) seen.add(String(t.id)); if (t.emailId) seen.add(String(t.emailId)); });
+                }
               } catch (e) {}
             }
+
+            let fetchedDetails = 0;
+            let addedCount = 0;
             for (const item of resendData.data) {
               const id = item.id || item.email_id;
-              const itemTo = Array.isArray(item.to) ? item.to.join(', ') : (item.to || `official@${config.domain}`);
+              let itemTo = Array.isArray(item.to) ? item.to.join(', ') : (item.to || `official@${config.domain}`);
               const lowerTo = itemTo.toLowerCase();
               const lowerFrom = String(item.from || '').toLowerCase();
+              const recDom = extractDomainFromAddress(lowerTo);
 
               let matchesClient = false;
               if (clientId === 'easeyourfiling') {
                 matchesClient = lowerTo.includes('easeyourfiling') || lowerFrom.includes('easeyourfiling');
               } else if (clientId === 'zenstro-in') {
-                matchesClient = lowerTo.includes('zenstro.in') || (allowAllZenstroDomains && lowerTo.includes('zenstro.space'));
+                matchesClient = isExactZenstroIn(lowerTo) || (allowAllZenstroDomains && lowerTo.includes('zenstro.space'));
               } else if (clientId === 'zenstro') {
-                matchesClient = lowerTo.includes('zenstro.space') || (allowAllZenstroDomains && lowerTo.includes('zenstro.in'));
+                matchesClient = lowerTo.includes('zenstro.space') || (allowAllZenstroDomains && isExactZenstroIn(lowerTo));
               } else {
-                matchesClient = lowerTo.includes(config.domain);
+                const cfgDom = String(config.domain || '').toLowerCase();
+                matchesClient = Boolean(cfgDom && (recDom === cfgDom || lowerTo.includes('@' + cfgDom)));
               }
 
               if (id && matchesClient && !seen.has(String(id))) {
                 seen.add(String(id));
-                emails.unshift({
+                let fullFrom = item.from || 'Unknown Sender';
+                let fullSubject = item.subject || '(No Subject)';
+                let fullText = item.text || '';
+                let fullHtml = item.html || null;
+                let fullAtts = item.attachments || [];
+                let fullCreatedAt = item.created_at || new Date().toISOString();
+
+                // Fetch complete HTML/text body for newly discovered emails (bounded to 10 per request)
+                if (!fullHtml && !fullText && fetchedDetails < 10) {
+                  fetchedDetails++;
+                  try {
+                    const detailRes = await fetch(`https://api.resend.com/emails/receiving/${id}`, {
+                      headers: { 'Authorization': `Bearer ${resendApiKey}` }
+                    });
+                    if (detailRes.ok) {
+                      const detail = await detailRes.json();
+                      if (detail.from) fullFrom = detail.from;
+                      if (Array.isArray(detail.to) && detail.to.length > 0) itemTo = detail.to.join(', ');
+                      else if (detail.to) itemTo = String(detail.to);
+                      if (detail.subject) fullSubject = detail.subject;
+                      if (detail.text) fullText = detail.text;
+                      if (detail.html) fullHtml = detail.html;
+                      if (Array.isArray(detail.attachments) && detail.attachments.length > 0) fullAtts = detail.attachments;
+                      if (detail.created_at) fullCreatedAt = detail.created_at;
+                    }
+                  } catch (detErr) {}
+                }
+
+                if (!fullText && fullHtml) {
+                  fullText = fullHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+                }
+
+                const newEntry = {
                   id: id,
                   emailId: id,
-                  from: item.from || 'Unknown Sender',
+                  from: fullFrom,
                   to: itemTo,
                   domain: extractDomainFromAddress(itemTo) || config.domain,
-                  subject: item.subject || '(No Subject)',
-                  message: item.text || '',
-                  htmlContent: item.html || null,
-                  createdAt: item.created_at || new Date().toISOString(),
+                  subject: fullSubject,
+                  message: fullText,
+                  htmlContent: fullHtml,
+                  createdAt: fullCreatedAt,
                   source: 'resend_receiving',
-                  attachments: item.attachments || []
-                });
+                  attachments: fullAtts
+                };
+                emails.unshift(newEntry);
+                addedCount++;
               }
             }
 
-            // Save domain-matching synced emails to KV (never persist cross-domain items into another workspace)
-            if (env && env.ZENSTRO_KV) {
+            // Persist new synced emails to KV
+            if (addedCount > 0 && env && env.ZENSTRO_KV) {
               const ownDomainOnly = emails.filter(e => {
                 const d = (e.domain || extractDomainFromAddress(e.to || e.recipientInbox)).toLowerCase();
-                if (clientId === 'zenstro-in') return d.includes('zenstro.in');
-                if (clientId === 'zenstro') return !d.includes('zenstro.in');
+                if (clientId === 'zenstro-in') return d.includes('zenstro.in') && !d.includes('typ.');
+                if (clientId === 'zenstro') return !isExactZenstroIn(d);
                 return true;
               });
               await env.ZENSTRO_KV.put(`client_${clientId}_inbox`, JSON.stringify(ownDomainOnly.slice(0, 300)));

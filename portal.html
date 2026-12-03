@@ -3336,8 +3336,13 @@
         showToast(`Filtered by label: ${tag.toUpperCase()}`);
       };
 
-      // Inbound Fetcher with Unified Fallback
+      // Inbound Fetcher (always re-checks Resend Receiving on refresh, poll & tab focus)
+      let _portalSyncInFlight = false;
+      let _lastPortalSyncAt = 0;
       window.fetchInbox = async function(manualSync = false) {
+        if (_portalSyncInFlight && !manualSync) return;
+        _portalSyncInFlight = true;
+        _lastPortalSyncAt = Date.now();
         if (manualSync) {
           const btnRef = document.getElementById('btn-refresh-folder');
           if (btnRef) btnRef.style.transform = 'rotate(360deg)';
@@ -3345,7 +3350,7 @@
         }
 
         try {
-          const syncParam = manualSync ? '&sync=true' : '';
+          const syncParam = '&sync=true';
           const domParam = (isSoleOwner && isZenstroWorkspace) ? '&includeDomains=all' : '';
           const res = await fetch(`/api/client-hub?action=inbox&client=${clientId}${syncParam}${domParam}`, {
             headers: { 'X-Zenstro-User': currentUserEmail }
@@ -3375,6 +3380,7 @@
             }
           } catch (fbErr) {}
         } finally {
+          _portalSyncInFlight = false;
           const btnRef = document.getElementById('btn-refresh-folder');
           if (btnRef) setTimeout(() => { btnRef.style.transform = 'none'; }, 300);
         }
@@ -4906,10 +4912,16 @@
           .replace(/'/g, '&#039;');
       }
 
-      // Initial Fetch & Render
+      // Initial Fetch & Render + periodic Resend refresh for all client dashboards
       fetchInbox();
       fetchSent();
       fetchTrash();
+      setInterval(() => {
+        if (currentFolder === 'inbox') fetchInbox(false);
+      }, 25000);
+      window.addEventListener('focus', () => {
+        if (currentFolder === 'inbox' && Date.now() - _lastPortalSyncAt > 8000) fetchInbox(false);
+      });
     })();
   </script>
 

@@ -42,11 +42,121 @@ function isZenstroInItem(item) {
 }
 
 function resolveForwardSender(toAddress) {
-  const lower = String(toAddress || '').toLowerCase();
-  if (lower.includes('zenstro.in')) {
+  if (isExactZenstroIn(toAddress)) {
     return { from: 'ZENSTRO (.in) Mail <send@zenstro.in>', domain: 'zenstro.in' };
   }
   return { from: 'ZENSTRO Mail <send@zenstro.space>', domain: 'zenstro.space' };
+}
+
+async function resolveClientTargetForRecipient(env, to) {
+  const lowerTo = String(to || '').toLowerCase();
+  const recDomain = extractRecipientDomain(to);
+  let clientTarget = lowerTo.includes('easeyourfiling.com')
+    ? 'easeyourfiling'
+    : (isExactZenstroIn(lowerTo) ? 'zenstro-in' : 'zenstro');
+  if (env && env.ZENSTRO_KV) {
+    try {
+      const rawCustom = await env.ZENSTRO_KV.get('zenstro_custom_clients');
+      if (rawCustom) {
+        const customClients = JSON.parse(rawCustom);
+        if (Array.isArray(customClients)) {
+          const customMatch = customClients.find(c => c && c.domain && recDomain === String(c.domain).toLowerCase());
+          if (customMatch && customMatch.id) clientTarget = customMatch.id;
+        }
+      }
+    } catch (e) {}
+  }
+  return clientTarget;
+}
+
+async function forwardInboundToSoleOwner({ env, resendApiKey, emailId, to, from, senderEmail, subject, message, htmlContent, createdAt, cleanAttachments, notificationEmail }) {
+  const forwardCfg = resolveForwardSender(to);
+  if (!resendApiKey) return { forwarded: false, forwardCfg };
+
+  let forwardedIds = [];
+  if (emailId && env && env.ZENSTRO_KV) {
+    try {
+      const rawFwd = await env.ZENSTRO_KV.get('zenstro_forwarded_ids');
+      if (rawFwd) forwardedIds = JSON.parse(rawFwd);
+      if (forwardedIds.includes(String(emailId))) {
+        return { forwarded: false, alreadyForwarded: true, forwardCfg };
+      }
+    } catch (e) {}
+  }
+
+  let forwarded = false;
+  try {
+    const attachmentSummary = (cleanAttachments && cleanAttachments.length > 0)
+      ? `<p style="margin:8px 0 0; font-size:12px; color:#475569;">📎 <strong>${cleanAttachments.length} Attachment(s):</strong> ${cleanAttachments.map(a => a.downloadUrl ? `<a href="${escapeHtml(a.downloadUrl)}" style="color:#2563eb;">${escapeHtml(a.filename)}</a>` : escapeHtml(a.filename)).join(', ')}</p>`
+      : '';
+    const bodyBlock = htmlContent
+      ? `<div style="background:#ffffff; border:1px solid #e2e8f0; border-left:4px solid #2563eb; padding:16px; border-radius:4px; font-size:14px; line-height:1.6; color:#1e293b; overflow-x:auto;">${htmlContent}</div>`
+      : `<div style="background:#ffffff; border:1px solid #e2e8f0; border-left:4px solid #2563eb; padding:16px; border-radius:4px; font-size:14px; line-height:1.6; color:#1e293b; white-space:pre-wrap;">${escapeHtml(message)}</div>`;
+
+    const resendPayload = {
+      from: forwardCfg.from,
+      to: [notificationEmail || SOLE_OWNER_EMAIL],
+      subject: `[${forwardCfg.domain} -> ${to}] ${subject}`,
+      html: `
+        <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; max-width:640px; margin:0 auto; background:#ffffff; border:1px solid #e2e8f0; border-radius:12px; overflow:hidden;">
+          <div style="background:#0f172a; padding:22px 26px;">
+            <img src="https://zenstro.space/white_logo.png" alt="ZENSTRO" width="130" style="display:block; height:auto; margin-bottom:12px;">
+            <h3 style="color:#ffffff; margin:0; font-size:16px; font-weight:700;">Forwarded Email from ${escapeHtml(to)}</h3>
+          </div>
+          <div style="padding:24px;">
+            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:16px; margin-bottom:16px;">
+              <p style="margin:0 0 8px; font-size:13px; color:#334155;"><strong>From:</strong> ${escapeHtml(from)}</p>
+              <p style="margin:0 0 8px; font-size:13px; color:#334155;"><strong>To (Inbox):</strong> ${escapeHtml(to)}</p>
+              <p style="margin:0 0 8px; font-size:13px; color:#334155;"><strong>Subject:</strong> ${escapeHtml(subject)}</p>
+              <p style="margin:0; font-size:12px; color:#64748b;"><strong>Received:</strong> ${new Date(createdAt).toLocaleString('en-US', { timeZone: 'Asia/Kolkata' })} IST</p>
+              ${attachmentSummary}
+            </div>
+            ${bodyBlock}
+            <div style="margin-top:24px; display:flex; gap:12px;">
+              <a href="https://zenstro.space/admin.html" style="display:inline-block; background:#2563eb; color:#ffffff; padding:10px 22px; border-radius:6px; font-weight:700; text-decoration:none; font-size:13px;">Open Received Email in Admin ↗</a>
+            </div>
+          </div>
+        </div>
+      `,
+      text: [
+        `Forwarded email received on: ${to}`,
+        ``,
+        `From:    ${from}`,
+        `To:      ${to}`,
+        `Subject: ${subject}`,
+        `Date:    ${new Date(createdAt).toLocaleString('en-US', { timeZone: 'Asia/Kolkata' })} IST`,
+        cleanAttachments && cleanAttachments.length > 0 ? `Attachments: ${cleanAttachments.map(a => a.filename).join(', ')}` : '',
+        ``,
+        `Message:`,
+        message,
+        ``,
+        `View and reply in Admin Console:`,
+        `https://zenstro.space/admin.html`
+      ].filter(Boolean).join('\n')
+    };
+
+    if (senderEmail && senderEmail.includes('@')) {
+      resendPayload.reply_to = senderEmail;
+    }
+
+    const fwdRes = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${resendApiKey}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(resendPayload)
+    });
+    forwarded = fwdRes.ok;
+    if (forwarded && emailId && env && env.ZENSTRO_KV) {
+      forwardedIds.unshift(String(emailId));
+      if (forwardedIds.length > 500) forwardedIds = forwardedIds.slice(0, 500);
+      await env.ZENSTRO_KV.put('zenstro_forwarded_ids', JSON.stringify(forwardedIds));
+    }
+  } catch (alertErr) {
+    console.warn('Forward dispatch failed:', alertErr);
+  }
+  return { forwarded, forwardCfg };
 }
 
 export async function onRequestOptions() {
@@ -387,21 +497,7 @@ export async function onRequestPost(context) {
         }
 
         // C. Route Directly into Client Workspace Inbox (check custom provisioned domains first)
-        const lowerTo = String(to || '').toLowerCase();
-        const recDomain = extractRecipientDomain(to);
-        let clientTarget = lowerTo.includes('easeyourfiling.com')
-          ? 'easeyourfiling'
-          : (isExactZenstroIn(lowerTo) ? 'zenstro-in' : 'zenstro');
-        try {
-          const rawCustom = await env.ZENSTRO_KV.get('zenstro_custom_clients');
-          if (rawCustom) {
-            const customClients = JSON.parse(rawCustom);
-            if (Array.isArray(customClients)) {
-              const customMatch = customClients.find(c => c && c.domain && recDomain === String(c.domain).toLowerCase());
-              if (customMatch && customMatch.id) clientTarget = customMatch.id;
-            }
-          }
-        } catch (customErr) {}
+        const clientTarget = await resolveClientTargetForRecipient(env, to);
         const rawClientInbox = await env.ZENSTRO_KV.get(`client_${clientTarget}_inbox`);
         let clientInboxList = rawClientInbox ? JSON.parse(rawClientInbox) : [];
 
@@ -423,77 +519,25 @@ export async function onRequestPost(context) {
 
     // 5. FORWARD INCOMING EMAIL DIRECTLY TO ceo.shubhampathak@gmail.com VIA RESEND
     // Uses send@zenstro.in for zenstro.in emails and send@zenstro.space for zenstro.space emails
-    const forwardCfg = resolveForwardSender(to);
+    let forwardCfg = resolveForwardSender(to);
     let forwarded = false;
     if (resendApiKey && !alreadyForwarded) {
-      try {
-        const attachmentSummary = cleanAttachments.length > 0
-          ? `<p style="margin:8px 0 0; font-size:12px; color:#475569;">📎 <strong>${cleanAttachments.length} Attachment(s):</strong> ${cleanAttachments.map(a => a.downloadUrl ? `<a href="${escapeHtml(a.downloadUrl)}" style="color:#2563eb;">${escapeHtml(a.filename)}</a>` : escapeHtml(a.filename)).join(', ')}</p>`
-          : '';
-        const bodyBlock = htmlContent
-          ? `<div style="background:#ffffff; border:1px solid #e2e8f0; border-left:4px solid #2563eb; padding:16px; border-radius:4px; font-size:14px; line-height:1.6; color:#1e293b; overflow-x:auto;">${htmlContent}</div>`
-          : `<div style="background:#ffffff; border:1px solid #e2e8f0; border-left:4px solid #2563eb; padding:16px; border-radius:4px; font-size:14px; line-height:1.6; color:#1e293b; white-space:pre-wrap;">${escapeHtml(message)}</div>`;
-
-        const resendPayload = {
-          from: forwardCfg.from,
-          to: [notificationEmail],
-          subject: `[${forwardCfg.domain} -> ${to}] ${subject}`,
-          html: `
-            <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; max-width:640px; margin:0 auto; background:#ffffff; border:1px solid #e2e8f0; border-radius:12px; overflow:hidden;">
-              <div style="background:#0f172a; padding:22px 26px;">
-                <img src="https://zenstro.space/white_logo.png" alt="ZENSTRO" width="130" style="display:block; height:auto; margin-bottom:12px;">
-                <h3 style="color:#ffffff; margin:0; font-size:16px; font-weight:700;">Forwarded Email from ${escapeHtml(to)}</h3>
-              </div>
-              <div style="padding:24px;">
-                <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:16px; margin-bottom:16px;">
-                  <p style="margin:0 0 8px; font-size:13px; color:#334155;"><strong>From:</strong> ${escapeHtml(from)}</p>
-                  <p style="margin:0 0 8px; font-size:13px; color:#334155;"><strong>To (Inbox):</strong> ${escapeHtml(to)}</p>
-                  <p style="margin:0 0 8px; font-size:13px; color:#334155;"><strong>Subject:</strong> ${escapeHtml(subject)}</p>
-                  <p style="margin:0; font-size:12px; color:#64748b;"><strong>Received:</strong> ${new Date(createdAt).toLocaleString('en-US', { timeZone: 'Asia/Kolkata' })} IST</p>
-                  ${attachmentSummary}
-                </div>
-
-                ${bodyBlock}
-
-                <div style="margin-top:24px; display:flex; gap:12px;">
-                  <a href="https://zenstro.space/admin.html" style="display:inline-block; background:#2563eb; color:#ffffff; padding:10px 22px; border-radius:6px; font-weight:700; text-decoration:none; font-size:13px;">Open Received Email in Admin ↗</a>
-                </div>
-              </div>
-            </div>
-          `,
-          text: [
-            `Forwarded email received on: ${to}`,
-            ``,
-            `From:    ${from}`,
-            `To:      ${to}`,
-            `Subject: ${subject}`,
-            `Date:    ${new Date(createdAt).toLocaleString('en-US', { timeZone: 'Asia/Kolkata' })} IST`,
-            cleanAttachments.length > 0 ? `Attachments: ${cleanAttachments.map(a => a.filename).join(', ')}` : '',
-            ``,
-            `Message:`,
-            message,
-            ``,
-            `View and reply in Admin Console:`,
-            `https://zenstro.space/admin.html`
-          ].filter(Boolean).join('\n')
-        };
-
-        if (senderEmail && senderEmail.includes('@')) {
-          resendPayload.reply_to = senderEmail;
-        }
-
-        const fwdRes = await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${resendApiKey}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify(resendPayload)
-        });
-        forwarded = fwdRes.ok;
-      } catch (alertErr) {
-        console.warn('Forward dispatch failed:', alertErr);
-      }
+      const fwdResult = await forwardInboundToSoleOwner({
+        env,
+        resendApiKey,
+        emailId,
+        to,
+        from,
+        senderEmail,
+        subject,
+        message,
+        htmlContent,
+        createdAt,
+        cleanAttachments,
+        notificationEmail
+      });
+      forwarded = fwdResult.forwarded;
+      forwardCfg = fwdResult.forwardCfg;
     }
 
     return new Response(
@@ -654,12 +698,9 @@ async function syncResendInbound(env, requesterEmail = '') {
         recList.unshift(newInbound);
         inqList.unshift(newInbound);
 
-        // Also route into client inbox
+        // Also route into client inbox (supports custom domains + zenstro.in + zenstro.space)
         try {
-          const lowerTo = String(to || '').toLowerCase();
-          const clientTarget = lowerTo.includes('easeyourfiling.com')
-            ? 'easeyourfiling'
-            : (lowerTo.includes('zenstro.in') ? 'zenstro-in' : 'zenstro');
+          const clientTarget = await resolveClientTargetForRecipient(env, to);
           const rawCli = await env.ZENSTRO_KV.get(`client_${clientTarget}_inbox`);
           let cliList = rawCli ? JSON.parse(rawCli) : [];
           if (!cliList.some(c => c.id === newInbound.id || c.emailId === newInbound.emailId)) {
@@ -668,6 +709,26 @@ async function syncResendInbound(env, requesterEmail = '') {
             await env.ZENSTRO_KV.put(`client_${clientTarget}_inbox`, JSON.stringify(cliList));
           }
         } catch (cliErr) {}
+
+        // Auto-forward fresh (<24h) zenstro.in / zenstro.space inbound emails discovered via sync
+        const recAgeMs = Date.now() - Date.parse(createdAt || 0);
+        const recDom = extractRecipientDomain(to);
+        if ((recDom === 'zenstro.in' || recDom === 'zenstro.space' || recDom === 'mail.zenstro.in' || recDom === 'mail.zenstro.space') && !Number.isNaN(recAgeMs) && recAgeMs >= 0 && recAgeMs < 86400000) {
+          await forwardInboundToSoleOwner({
+            env,
+            resendApiKey,
+            emailId,
+            to,
+            from,
+            senderEmail,
+            subject,
+            message: bodyText,
+            htmlContent: bodyHtml,
+            createdAt,
+            cleanAttachments,
+            notificationEmail: SOLE_OWNER_EMAIL
+          });
+        }
 
         addedCount++;
       }
