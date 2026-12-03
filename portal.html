@@ -318,6 +318,17 @@
       cursor: pointer;
       user-select: none;
       box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+      overflow: hidden;
+      position: relative;
+      padding: 0;
+    }
+    .avatar-circle img,
+    .account-avatar-large img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: 50%;
+      display: block;
     }
 
     /* Generic Dropdowns & Popovers */
@@ -379,7 +390,7 @@
       padding: 24px 20px;
       text-align: center;
     }
-    .account-avatar-large {
+      .account-avatar-large {
       width: 64px;
       height: 64px;
       border-radius: 50%;
@@ -391,6 +402,9 @@
       align-items: center;
       justify-content: center;
       margin: 0 auto 12px;
+      overflow: hidden;
+      position: relative;
+      border: 2px solid #e2e8f0;
     }
 
     /* Quick Settings Slide Panel */
@@ -1948,11 +1962,30 @@
 
       <!-- Account Profile Popover Card -->
       <div class="dropdown-popover account-popover" id="account-popover">
-        <div class="account-avatar-large" id="acc-popover-avatar">Z</div>
+        <div class="account-avatar-large" id="acc-popover-avatar" onclick="triggerPortalDpUpload()" title="Click to change DP" style="cursor:pointer;">Z</div>
         <div style="font-size:16px; font-weight:700; color:var(--gm-text-main);" id="acc-popover-name">User</div>
         <div style="font-size:13px; color:var(--gm-text-sub); margin-top:2px;" id="acc-popover-email">user@easeyourfiling.com</div>
 
-        <div style="margin:20px 0 16px; padding:14px; background:#f8fafc; border-radius:10px; border:1px solid #e2e8f0; text-align:left;">
+        <div style="margin:14px 0 0; padding:10px 12px; background:#f8fafc; border-radius:10px; border:1px solid #e2e8f0;">
+          <input type="file" id="dp-file-input" accept="image/png,image/jpeg,image/webp,image/gif" style="display:none;">
+          <div style="display:flex; gap:8px; justify-content:center; align-items:center;">
+            <button type="button" id="btn-change-portal-dp" class="btn-gmail-reply" style="height:32px; padding:0 12px; font-size:12px; color:#0b57d0; border-color:#bfdbfe;" onclick="triggerPortalDpUpload()">
+              Change Panel DP
+            </button>
+            <button type="button" id="btn-portal-dp-reset" class="btn-gmail-reply" style="height:32px; padding:0 10px; font-size:12px; color:#64748b; display:none;" onclick="resetPortalDp()">
+              Reset
+            </button>
+          </div>
+          <label id="wrap-dp-apply-both" style="display:none; align-items:center; justify-content:center; gap:6px; margin-top:8px; font-size:11.5px; color:#475569; cursor:pointer;">
+            <input type="checkbox" id="chk-dp-apply-both" checked>
+            <span>Apply DP to both .space &amp; .in</span>
+          </label>
+          <div style="font-size:11px; color:#64748b; margin-top:6px; line-height:1.4;">
+            Visible on your mail panel &amp; in emails sent to recipients.
+          </div>
+        </div>
+
+        <div style="margin:14px 0 16px; padding:14px; background:#f8fafc; border-radius:10px; border:1px solid #e2e8f0; text-align:left;">
           <div style="font-size:11px; font-weight:700; text-transform:uppercase; color:#64748b; margin-bottom:8px;">Switch Workspace</div>
           <div style="display:flex; flex-direction:column; gap:6px;">
             <a href="portal.html?client=easeyourfiling" id="switch-ws-easeyourfiling" style="padding:6px 10px; border-radius:6px; font-size:13px; text-decoration:none; color:#1e293b; background:#ffffff; border:1px solid #cbd5e1; display:flex; align-items:center; justify-content:space-between;">
@@ -2766,13 +2799,181 @@
         }
       });
 
-      // User Initials
+      // User Initials & Panel DP State
       const activeUser = adminSession || clientSession || { name: 'User', email: currentUserEmail };
       const initialLetter = (activeUser.name || activeUser.email || 'Z').charAt(0).toUpperCase();
-      const userAvatarBtn = document.getElementById('user-avatar-btn');
-      if (userAvatarBtn) userAvatarBtn.textContent = initialLetter;
-      const popAvatar = document.getElementById('acc-popover-avatar');
-      if (popAvatar) popAvatar.textContent = initialLetter;
+      let activePortalDpUrl = '';
+      let activePortalHasCustomDp = false;
+
+      function applyPortalDpDisplay(dpUrl, hasCustom) {
+        activePortalDpUrl = dpUrl || '';
+        activePortalHasCustomDp = Boolean(hasCustom);
+        const userAvatarBtn = document.getElementById('user-avatar-btn');
+        const popAvatar = document.getElementById('acc-popover-avatar');
+        const btnReset = document.getElementById('btn-portal-dp-reset');
+        if (btnReset) btnReset.style.display = hasCustom ? 'inline-flex' : 'none';
+
+        [userAvatarBtn, popAvatar].forEach(el => {
+          if (!el) return;
+          if (dpUrl) {
+            const img = document.createElement('img');
+            img.src = dpUrl;
+            img.alt = activeUser.name || 'Profile DP';
+            img.onerror = function() {
+              el.innerHTML = '';
+              el.textContent = initialLetter;
+            };
+            el.innerHTML = '';
+            el.appendChild(img);
+          } else {
+            el.innerHTML = '';
+            el.textContent = initialLetter;
+          }
+        });
+      }
+
+      try {
+        const cachedDp = JSON.parse(localStorage.getItem('zenstro_dp_cache_' + clientId) || 'null');
+        if (cachedDp && cachedDp.dpUrl) {
+          applyPortalDpDisplay(cachedDp.dpUrl, cachedDp.hasCustomDp);
+        } else {
+          applyPortalDpDisplay('', false);
+        }
+      } catch (e) {
+        applyPortalDpDisplay('', false);
+      }
+
+      const wrapApplyBoth = document.getElementById('wrap-dp-apply-both');
+      if (wrapApplyBoth && isSoleOwner && isZenstroWorkspace) {
+        wrapApplyBoth.style.display = 'flex';
+      }
+
+      // Sync live DP metadata from backend for all workspaces (built-in + custom)
+      fetch(`/api/client-hub?action=config&client=${encodeURIComponent(clientId)}`, {
+        headers: { 'X-Zenstro-User': currentUserEmail }
+      })
+        .then(r => r.ok ? r.json() : null)
+        .then(cfg => {
+          if (cfg && cfg.dpUrl) {
+            const showImg = cfg.hasCustomDp || cfg.logo;
+            applyPortalDpDisplay(showImg ? cfg.dpUrl : '', Boolean(cfg.hasCustomDp));
+            try {
+              localStorage.setItem('zenstro_dp_cache_' + clientId, JSON.stringify({
+                dpUrl: showImg ? cfg.dpUrl : '',
+                hasCustomDp: Boolean(cfg.hasCustomDp)
+              }));
+            } catch (e) {}
+          }
+        })
+        .catch(() => {});
+
+      async function resizeDpImageToDataUrl(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('Failed to read image file.'));
+          reader.onload = () => {
+            const img = new Image();
+            img.onerror = () => reject(new Error('Unsupported or corrupt image file.'));
+            img.onload = () => {
+              const size = 256;
+              const canvas = document.createElement('canvas');
+              canvas.width = size;
+              canvas.height = size;
+              const ctx = canvas.getContext('2d');
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, size, size);
+              const minSide = Math.min(img.width, img.height);
+              const sx = (img.width - minSide) / 2;
+              const sy = (img.height - minSide) / 2;
+              ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+              let out = canvas.toDataURL('image/jpeg', 0.88);
+              if (out.length > 350000) out = canvas.toDataURL('image/jpeg', 0.72);
+              resolve(out);
+            };
+            img.src = reader.result;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      window.triggerPortalDpUpload = function() {
+        const input = document.getElementById('dp-file-input');
+        if (input) {
+          input.value = '';
+          input.click();
+        }
+      };
+
+      const dpInputEl = document.getElementById('dp-file-input');
+      if (dpInputEl) {
+        dpInputEl.addEventListener('change', async (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          if (!file.type.startsWith('image/')) {
+            showToast('Please choose an image file (PNG, JPG, WebP).');
+            return;
+          }
+          try {
+            showToast('Updating panel & email DP...');
+            const dataUrl = await resizeDpImageToDataUrl(file);
+            const chkBoth = document.getElementById('chk-dp-apply-both');
+            const applyBothZenstro = Boolean(chkBoth && chkBoth.checked && isSoleOwner && isZenstroWorkspace);
+            const res = await fetch(`/api/client-hub?action=update_dp&client=${encodeURIComponent(clientId)}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'X-Zenstro-User': currentUserEmail },
+              body: JSON.stringify({ dataUrl, applyBothZenstro, requesterEmail: currentUserEmail })
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+              applyPortalDpDisplay(data.dpUrl, true);
+              try {
+                localStorage.setItem('zenstro_dp_cache_' + clientId, JSON.stringify({ dpUrl: data.dpUrl, hasCustomDp: true }));
+                if (applyBothZenstro) {
+                  localStorage.setItem('zenstro_dp_cache_zenstro', JSON.stringify({ dpUrl: data.dpUrl, hasCustomDp: true }));
+                  localStorage.setItem('zenstro_dp_cache_zenstro-in', JSON.stringify({ dpUrl: data.dpUrl, hasCustomDp: true }));
+                }
+              } catch (err) {}
+              if (typeof updateComposeClientPreview === 'function') updateComposeClientPreview();
+              showToast('Panel & Email DP updated!');
+            } else {
+              showToast((data && data.error) || 'Failed to save DP.');
+            }
+          } catch (err) {
+            showToast(err && err.message ? err.message : 'Error updating DP.');
+          }
+        });
+      }
+
+      window.resetPortalDp = async function() {
+        try {
+          const chkBoth = document.getElementById('chk-dp-apply-both');
+          const applyBothZenstro = Boolean(chkBoth && chkBoth.checked && isSoleOwner && isZenstroWorkspace);
+          const res = await fetch(`/api/client-hub?action=update_dp&client=${encodeURIComponent(clientId)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Zenstro-User': currentUserEmail },
+            body: JSON.stringify({ reset: true, applyBothZenstro, requesterEmail: currentUserEmail })
+          });
+          const data = await res.json();
+          if (res.ok && data.success) {
+            const fallbackShow = (currentWorkspace && currentWorkspace.logo) ? data.dpUrl : '';
+            applyPortalDpDisplay(fallbackShow, false);
+            try {
+              localStorage.removeItem('zenstro_dp_cache_' + clientId);
+              if (applyBothZenstro) {
+                localStorage.removeItem('zenstro_dp_cache_zenstro');
+                localStorage.removeItem('zenstro_dp_cache_zenstro-in');
+              }
+            } catch (e) {}
+            if (typeof updateComposeClientPreview === 'function') updateComposeClientPreview();
+            showToast('Panel DP reset to default.');
+          } else {
+            showToast((data && data.error) || 'Failed to reset DP.');
+          }
+        } catch (err) {
+          showToast('Error resetting DP.');
+        }
+      };
+
       const popName = document.getElementById('acc-popover-name');
       if (popName) popName.textContent = activeUser.name || activeUser.email;
       const popEmail = document.getElementById('acc-popover-email');
@@ -2917,8 +3118,8 @@
         const domain = optFrom.includes('zenstro.in')
           ? 'zenstro.in'
           : (optFrom.includes('zenstro.space') ? 'zenstro.space' : (clientId === 'zenstro-in' ? 'zenstro.in' : (clientId === 'zenstro' ? 'zenstro.space' : 'easeyourfiling.com')));
-        const name = isZenstroWorkspace ? 'ZENSTRO' : 'EaseYourFiling';
-        const logo = isZenstroWorkspace ? 'https://zenstro.space/logo.png' : 'https://zenstro.space/easeyourfilinglogo.png';
+        const name = (currentWorkspace && currentWorkspace.name) || (isZenstroWorkspace ? 'ZENSTRO' : 'EaseYourFiling');
+        const logo = activePortalDpUrl || (isZenstroWorkspace ? 'https://zenstro.space/logo.png' : 'https://zenstro.space/easeyourfilinglogo.png');
         const website = isZenstroWorkspace ? ('https://' + domain) : 'https://easeyourfiling.com';
         const displayDomain = isZenstroWorkspace ? domain : 'www.easeyourfiling.com';
         const phone = '+91 62027 35213';
@@ -3829,6 +4030,69 @@
         if (rdDate) rdDate.textContent = formattedDateStr;
         if (rdSubj) rdSubj.textContent = activeEmail.subject || '(no subject)';
 
+        function prepareLightEmailHtml(rawHtml) {
+          return String(rawHtml || '')
+            .replace(/<meta[^>]*name=["'](?:color-scheme|supported-color-schemes)["'][^>]*>/gi, '')
+            .replace(/@media\s*\(\s*prefers-color-scheme\s*:\s*dark\s*\)/gi, '@media (prefers-color-scheme: __zenstro_disabled_dark__)');
+        }
+
+        function enforceLightFrameAppearance(frameEl) {
+          try {
+            const doc = frameEl.contentDocument || (frameEl.contentWindow && frameEl.contentWindow.document);
+            const win = frameEl.contentWindow;
+            if (!doc || !doc.body || !win) return;
+
+            const parseRgb = (str) => {
+              const m = String(str || '').match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)/i);
+              if (!m) return null;
+              return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]), a: m[4] === undefined ? 1 : Number(m[4]) };
+            };
+            const lum = (c) => (0.299 * c.r + 0.587 * c.g + 0.114 * c.b);
+
+            const containers = doc.querySelectorAll('html, body, table, tbody, thead, tr, td, th, div, center, section, article, main, header, footer, blockquote');
+            containers.forEach(el => {
+              const tag = el.tagName;
+              const isRoot = tag === 'HTML' || tag === 'BODY';
+              const isTablePart = tag === 'TABLE' || tag === 'TBODY' || tag === 'THEAD' || tag === 'TR' || tag === 'TD' || tag === 'TH';
+              const w = el.offsetWidth || 0;
+              const h = el.offsetHeight || 0;
+              // Preserve small decorative pills/buttons while normalizing dark email wrappers/cards
+              const isSmallCta = !isRoot && !isTablePart && h > 0 && h < 48 && w > 0 && w < 240 && el.querySelectorAll('p,table,div,blockquote').length === 0;
+              if (isSmallCta) return;
+
+              const bgAttr = el.getAttribute('bgcolor');
+              if (bgAttr) el.removeAttribute('bgcolor');
+
+              const cs = win.getComputedStyle(el);
+              const bg = parseRgb(cs.backgroundColor);
+              if (isRoot || (bg && bg.a > 0.2 && lum(bg) < 125)) {
+                el.style.setProperty('background-color', '#ffffff', 'important');
+                if (cs.backgroundImage && cs.backgroundImage.toLowerCase().includes('gradient')) {
+                  el.style.setProperty('background-image', 'none', 'important');
+                }
+                el.dataset.zenstroLightened = '1';
+              }
+            });
+
+            // Ensure text inside lightened or light containers is dark & crisp
+            const textEls = doc.querySelectorAll('body, p, span, div, td, th, li, h1, h2, h3, h4, h5, h6, strong, em, b, i, u, font, blockquote, a, pre, code');
+            textEls.forEach(el => {
+              const cs = win.getComputedStyle(el);
+              const fg = parseRgb(cs.color);
+              if (!fg || lum(fg) <= 170) return;
+              // Skip if element itself keeps an intentionally dark badge background
+              const bg = parseRgb(cs.backgroundColor);
+              if (bg && bg.a > 0.45 && lum(bg) < 125) return;
+              const darkAncestor = el.closest('[style*="background"]');
+              if (darkAncestor) {
+                const aBg = parseRgb(win.getComputedStyle(darkAncestor).backgroundColor);
+                if (aBg && aBg.a > 0.45 && lum(aBg) < 125) return;
+              }
+              el.style.setProperty('color', el.tagName === 'A' ? '#0b57d0' : '#202124', 'important');
+            });
+          } catch (e) {}
+        }
+
         function renderEmailBodyIntoReader(emailObj) {
           const frame = document.getElementById('reader-email-frame');
           const fallbackEl = document.getElementById('reader-plain-fallback');
@@ -3846,29 +4110,33 @@
           frame.style.display = 'block';
 
           if (htmlSrc && String(htmlSrc).trim()) {
-            frame.srcdoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_blank"><meta name="viewport" content="width=device-width, initial-scale=1.0"><style>
+            const safeLightHtml = prepareLightEmailHtml(htmlSrc);
+            frame.srcdoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><base target="_blank"><meta name="viewport" content="width=device-width, initial-scale=1.0"><style>
+              :root { color-scheme: light only !important; }
               html, body {
                 margin: 0;
                 padding: 4px 0 18px;
                 font-family: Roboto, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
                 font-size: 14px;
                 line-height: 1.65;
-                color: #202124;
+                color: #202124 !important;
                 word-break: break-word;
-                background: #ffffff;
+                background: #ffffff !important;
+                background-color: #ffffff !important;
                 overflow-x: hidden;
               }
               img { max-width: 100% !important; height: auto !important; }
               table { max-width: 100% !important; }
               a { color: #0b57d0; text-decoration: underline; }
-              blockquote { margin: 8px 0 8px 10px; padding-left: 12px; border-left: 2px solid #dadce0; color: #5f6368; }
-            </style></head><body>${htmlSrc}</body></html>`;
+              blockquote { margin: 8px 0 8px 10px; padding-left: 12px; border-left: 2px solid #dadce0; color: #5f6368; background: transparent !important; }
+            </style></head><body>${safeLightHtml}</body></html>`;
           } else {
             const safeText = (textSrc && String(textSrc).trim()) ? textSrc : '(No message body recorded for this email)';
             const linkified = escapeHtml(safeText)
               .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>')
               .replace(/\n/g, '<br>');
-            frame.srcdoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_blank"><meta name="viewport" content="width=device-width, initial-scale=1.0"><style>
+            frame.srcdoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><base target="_blank"><meta name="viewport" content="width=device-width, initial-scale=1.0"><style>
+              :root { color-scheme: light only !important; }
               html, body {
                 margin: 0;
                 padding: 4px 0 18px;
@@ -3884,6 +4152,7 @@
           }
 
           const adjustFrameHeight = () => {
+            enforceLightFrameAppearance(frame);
             try {
               const doc = frame.contentDocument || (frame.contentWindow && frame.contentWindow.document);
               if (doc && doc.body) {

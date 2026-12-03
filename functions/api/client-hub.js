@@ -194,6 +194,52 @@ function escapeHtml(str) {
     .replace(/'/g, '&#039;');
 }
 
+function getPublicOrigin(reqUrl) {
+  try {
+    if (reqUrl && reqUrl.hostname && !/localhost|127\.0\.0\.1/i.test(reqUrl.hostname)) {
+      return reqUrl.origin;
+    }
+  } catch (e) {}
+  return 'https://zenstro.space';
+}
+
+function getFallbackLogoUrl(clientId, config, publicOrigin) {
+  const base = publicOrigin || 'https://zenstro.space';
+  if (clientId === 'zenstro' || clientId === 'zenstro-in') return 'https://zenstro.space/logo.png';
+  if (clientId === 'easeyourfiling') return 'https://zenstro.space/easeyourfilinglogo.png';
+  if (config && config.logo) {
+    const rawLogo = String(config.logo).trim();
+    if (/^https?:\/\//i.test(rawLogo)) return rawLogo;
+    if (!rawLogo.startsWith('data:')) return `${base}/${rawLogo.replace(/^\/+/, '')}`;
+  }
+  return `${base}/api/client-hub?action=dp&client=${encodeURIComponent(clientId)}`;
+}
+
+async function resolveClientDpInfo(env, clientId, config, publicOrigin) {
+  const base = publicOrigin || 'https://zenstro.space';
+  if (env && env.ZENSTRO_KV) {
+    try {
+      const raw = await env.ZENSTRO_KV.get(`client_${clientId}_dp`);
+      if (raw) {
+        const dp = JSON.parse(raw);
+        if (dp && (dp.dataUrl || dp.url)) {
+          const v = dp.updatedAt || '1';
+          return {
+            dpUrl: `${base}/api/client-hub?action=dp&client=${encodeURIComponent(clientId)}&v=${encodeURIComponent(v)}`,
+            hasCustomDp: true,
+            dpUpdatedAt: v
+          };
+        }
+      }
+    } catch (e) {}
+  }
+  return {
+    dpUrl: getFallbackLogoUrl(clientId, config, base),
+    hasCustomDp: false,
+    dpUpdatedAt: ''
+  };
+}
+
 // Dynamic Client Storage Helper (Built-in + KV custom clients)
 async function getFullClientConfig(env, clientId) {
   if (!clientId) return null;
@@ -299,13 +345,88 @@ export async function onRequestGet(context) {
   const clientId = (url.searchParams.get('client') || 'easeyourfiling').toLowerCase();
   const requesterEmail = (request.headers.get('X-Zenstro-User') || url.searchParams.get('user') || '').toLowerCase();
 
+  // A0. Public Avatar / Panel DP Image Endpoint (for email recipients & panel headers)
+  if (action === 'dp') {
+    const publicOrigin = getPublicOrigin(url);
+    const cfg = await getFullClientConfig(env, clientId);
+    if (cfg && cfg.restrictedToSoleOwner) {
+      // Public email recipients still need to load the email DP image if URL is in an email body
+    }
+    if (env && env.ZENSTRO_KV) {
+      try {
+        const rawDp = await env.ZENSTRO_KV.get(`client_${clientId}_dp`);
+        if (rawDp) {
+          const parsed = JSON.parse(rawDp);
+          if (parsed && parsed.dataUrl) {
+            const match = String(parsed.dataUrl).match(/^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,([A-Za-z0-9+/=]+)$/i);
+            if (match) {
+              const mime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
+              const rawStr = atob(match[2]);
+              const bytes = new Uint8Array(rawStr.length);
+              for (let i = 0; i < rawStr.length; i++) bytes[i] = rawStr.charCodeAt(i);
+              return new Response(bytes, {
+                status: 200,
+                headers: {
+                  'Content-Type': mime,
+                  'Cache-Control': 'public, max-age=300',
+                  'Access-Control-Allow-Origin': '*'
+                }
+              });
+            }
+          }
+          if (parsed && parsed.url && /^https?:\/\//i.test(parsed.url)) {
+            return Response.redirect(parsed.url, 302);
+          }
+        }
+      } catch (e) {}
+    }
+
+    if (clientId === 'zenstro' || clientId === 'zenstro-in') {
+      return Response.redirect('https://zenstro.space/logo.png', 302);
+    }
+    if (clientId === 'easeyourfiling') {
+      return Response.redirect('https://zenstro.space/easeyourfilinglogo.png', 302);
+    }
+    if (cfg && cfg.logo) {
+      const logoStr = String(cfg.logo).trim();
+      if (logoStr.startsWith('data:image/')) {
+        const match = logoStr.match(/^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,([A-Za-z0-9+/=]+)$/i);
+        if (match) {
+          const rawStr = atob(match[2]);
+          const bytes = new Uint8Array(rawStr.length);
+          for (let i = 0; i < rawStr.length; i++) bytes[i] = rawStr.charCodeAt(i);
+          return new Response(bytes, {
+            status: 200,
+            headers: { 'Content-Type': match[1], 'Cache-Control': 'public, max-age=300', 'Access-Control-Allow-Origin': '*' }
+          });
+        }
+      }
+      if (/^https?:\/\//i.test(logoStr)) {
+        return Response.redirect(logoStr, 302);
+      }
+      return Response.redirect(`${publicOrigin}/${logoStr.replace(/^\/+/, '')}`, 302);
+    }
+
+    const labelChar = escapeHtml(((cfg && cfg.name) || clientId || 'Z').trim().charAt(0).toUpperCase());
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><rect width="128" height="128" rx="64" fill="#0b57d0"/><text x="64" y="64" dy="0.35em" text-anchor="middle" fill="#ffffff" font-family="Arial,sans-serif" font-size="58" font-weight="700">${labelChar}</text></svg>`;
+    return new Response(svg, {
+      status: 200,
+      headers: {
+        'Content-Type': 'image/svg+xml; charset=utf-8',
+        'Cache-Control': 'public, max-age=300',
+        'Access-Control-Allow-Origin': '*'
+      }
+    });
+  }
+
   // A. Public or Admin Action: List all available clients
   if (action === 'list_clients') {
+    const publicOrigin = getPublicOrigin(url);
     const all = await getAllClientsList(env);
     const visible = all.filter(c => !c.restrictedToSoleOwner || isSoleOwner(requesterEmail));
-    return new Response(JSON.stringify({
-      success: true,
-      clients: visible.map(c => ({
+    const enriched = await Promise.all(visible.map(async c => {
+      const dpInfo = await resolveClientDpInfo(env, c.id, c, publicOrigin);
+      return {
         id: c.id,
         name: c.name,
         tagline: c.tagline || '',
@@ -313,6 +434,9 @@ export async function onRequestGet(context) {
         websiteUrl: c.websiteUrl,
         phone: c.phone || '',
         logo: c.logo || '',
+        dpUrl: dpInfo.dpUrl,
+        hasCustomDp: dpInfo.hasCustomDp,
+        dpUpdatedAt: dpInfo.dpUpdatedAt,
         businessEmails: Array.isArray(c.allowedFromAddresses) 
           ? c.allowedFromAddresses.map(a => typeof a === 'string' ? a : a.email)
           : [],
@@ -320,7 +444,11 @@ export async function onRequestGet(context) {
         hosting: c.hosting || { status: 'Active & Protected', ssl: 'Strict TLS 1.3 Active', provider: 'Cloudflare Pages / Global Edge' },
         createdAt: c.createdAt || null,
         isBuiltin: !!c.isBuiltin
-      }))
+      };
+    }));
+    return new Response(JSON.stringify({
+      success: true,
+      clients: enriched
     }), { status: 200, headers: CORS_HEADERS });
   }
 
@@ -374,6 +502,7 @@ export async function onRequestGet(context) {
         headers: CORS_HEADERS
       });
     }
+    const dpInfo = await resolveClientDpInfo(env, clientId, config, getPublicOrigin(url));
     return new Response(JSON.stringify({
       id: config.id,
       name: config.name,
@@ -381,6 +510,9 @@ export async function onRequestGet(context) {
       domain: config.domain,
       websiteUrl: config.websiteUrl,
       logo: config.logo || '',
+      dpUrl: dpInfo.dpUrl,
+      hasCustomDp: dpInfo.hasCustomDp,
+      dpUpdatedAt: dpInfo.dpUpdatedAt,
       allowedFromAddresses: config.allowedFromAddresses,
       hosting: config.hosting,
       authorizedEmails: authorizedList.filter(e => !SUPER_ADMIN_EMAILS.includes(e)),
@@ -1179,14 +1311,25 @@ export async function onRequestPost(context) {
 
     const activeDomain = extractDomainFromAddress(finalFrom) || config.domain;
     const isZenstroBrand = clientId === 'zenstro' || clientId === 'zenstro-in';
-    const sigLogoUrl = isZenstroBrand ? 'https://zenstro.space/logo.png' : 'https://zenstro.space/easeyourfilinglogo.png';
+    const dpTargetClient = (isZenstroBrand && activeDomain === 'zenstro.in')
+      ? 'zenstro-in'
+      : ((isZenstroBrand && activeDomain === 'zenstro.space') ? 'zenstro' : clientId);
+    const publicOrigin = getPublicOrigin(url);
+    let dpInfo = await resolveClientDpInfo(env, dpTargetClient, config, publicOrigin);
+    if (!dpInfo.hasCustomDp && dpTargetClient !== clientId) {
+      dpInfo = await resolveClientDpInfo(env, clientId, config, publicOrigin);
+    }
+    const sigLogoUrl = dpInfo.dpUrl;
+    const senderNameMatch = finalFrom.match(/^([^<]+)</);
+    const senderDisplayName = senderNameMatch ? senderNameMatch[1].trim() : config.name;
+    const senderEmailOnly = (finalFrom.match(/<([^>]+)>/)?.[1] || finalFrom).trim();
     const sigWebsiteUrl = isZenstroBrand ? `https://${activeDomain}` : config.websiteUrl;
     const sigDisplayDomain = isZenstroBrand ? activeDomain : (config.displayDomain || ('www.' + config.domain));
     const sigContactEmail = isZenstroBrand ? `ceo@${activeDomain}` : `official@${config.domain}`;
     const sigPhoneHtml = config.phone ? ` &bull; <a href="tel:${config.phoneRaw || config.phone}" style="color:#0b57d0; text-decoration:none; font-weight:500;">${escapeHtml(config.phone)}</a>` : '';
 
-    // Clean, natural corporate email format (No artificial boxes, robust corporate signature)
-    const formattedHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head><body style="margin:0; padding:16px 12px; background:#ffffff; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; color:#1f2937;"><div style="max-width:600px; margin:0;"><div style="font-size:14.5px; line-height:1.65; color:#111827; white-space:pre-wrap; word-break:break-word;">${escapeHtml(message)}</div><div style="margin-top:24px; padding-top:16px; border-top:1px solid #e5e7eb;"><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse; margin:0;"><tr><td width="52" valign="middle" style="padding-right:12px; vertical-align:middle; width:52px;"><img src="${sigLogoUrl}" alt="${escapeHtml(config.name)}" width="44" height="44" style="display:block; width:44px; height:44px; border-radius:6px; object-fit:contain; background:#ffffff; border:1px solid #e5e7eb; padding:2px;" /></td><td valign="middle" style="vertical-align:middle; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;"><div style="font-size:14px; font-weight:700; color:#111827; line-height:1.3; margin-bottom:2px;">${escapeHtml(config.name)}</div><div style="font-size:12px; color:#4b5563; line-height:1.5;">Official Communications &bull; Website: <a href="${escapeHtml(sigWebsiteUrl)}" style="color:#0b57d0; text-decoration:none; font-weight:600;">${escapeHtml(sigDisplayDomain)}</a></div><div style="font-size:12px; color:#4b5563; line-height:1.5; margin-top:2px;"><a href="mailto:${escapeHtml(sigContactEmail)}" style="color:#0b57d0; text-decoration:none; font-weight:500;">${escapeHtml(sigContactEmail)}</a>${sigPhoneHtml}</div></td></tr></table></div></div></body></html>`;
+    // Clean, light-mode-locked corporate email format with visible Sender DP & robust corporate signature
+    const formattedHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head><body style="margin:0; padding:16px 12px; background:#ffffff; background-color:#ffffff; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; color:#1f2937;"><div style="max-width:600px; margin:0; background:#ffffff; background-color:#ffffff;"><div style="padding-bottom:14px; margin-bottom:16px; border-bottom:1px solid #e5e7eb;"><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse; margin:0;"><tr><td width="44" valign="middle" style="padding-right:10px; vertical-align:middle;"><img src="${sigLogoUrl}" alt="${escapeHtml(senderDisplayName)}" width="38" height="38" style="display:block; width:38px; height:38px; border-radius:50%; object-fit:cover; background:#ffffff; border:1px solid #e5e7eb;" /></td><td valign="middle" style="vertical-align:middle;"><div style="font-size:13.5px; font-weight:700; color:#111827; line-height:1.3;">${escapeHtml(senderDisplayName)}</div><div style="font-size:12px; color:#4b5563; line-height:1.35;">${escapeHtml(senderEmailOnly)}</div></td></tr></table></div><div style="font-size:14.5px; line-height:1.65; color:#111827; white-space:pre-wrap; word-break:break-word; background:#ffffff;">${escapeHtml(message)}</div><div style="margin-top:24px; padding-top:16px; border-top:1px solid #e5e7eb;"><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse; margin:0;"><tr><td width="52" valign="middle" style="padding-right:12px; vertical-align:middle; width:52px;"><img src="${sigLogoUrl}" alt="${escapeHtml(config.name)}" width="44" height="44" style="display:block; width:44px; height:44px; border-radius:50%; object-fit:cover; background:#ffffff; border:1px solid #e5e7eb;" /></td><td valign="middle" style="vertical-align:middle; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;"><div style="font-size:14px; font-weight:700; color:#111827; line-height:1.3; margin-bottom:2px;">${escapeHtml(config.name)}</div><div style="font-size:12px; color:#4b5563; line-height:1.5;">Official Communications &bull; Website: <a href="${escapeHtml(sigWebsiteUrl)}" style="color:#0b57d0; text-decoration:none; font-weight:600;">${escapeHtml(sigDisplayDomain)}</a></div><div style="font-size:12px; color:#4b5563; line-height:1.5; margin-top:2px;"><a href="mailto:${escapeHtml(sigContactEmail)}" style="color:#0b57d0; text-decoration:none; font-weight:500;">${escapeHtml(sigContactEmail)}</a>${sigPhoneHtml}</div></td></tr></table></div></div></body></html>`;
 
     const resendPayload = {
       from: finalFrom,
@@ -1491,6 +1634,77 @@ export async function onRequestPost(context) {
     }
 
     return new Response(JSON.stringify({ success: true }), { status: 200, headers: CORS_HEADERS });
+  }
+
+  // 6. UPDATE OR RESET WORKSPACE / USER PANEL DP (Visible in Panel & Outbound Emails)
+  if (action === 'update_dp') {
+    let body = {};
+    try { body = await request.json(); } catch (e) {
+      return new Response(JSON.stringify({ error: 'Invalid JSON body' }), { status: 400, headers: CORS_HEADERS });
+    }
+
+    const requesterEmail = (request.headers.get('X-Zenstro-User') || body.requesterEmail || '').trim().toLowerCase();
+    const publicOrigin = getPublicOrigin(url);
+    const applyBoth = Boolean(body.applyBothZenstro) && isSoleOwner(requesterEmail) && (clientId === 'zenstro' || clientId === 'zenstro-in');
+    const targetIds = applyBoth ? ['zenstro', 'zenstro-in'] : [clientId];
+
+    if (body.reset === true) {
+      if (env && env.ZENSTRO_KV) {
+        for (const tid of targetIds) {
+          await env.ZENSTRO_KV.delete(`client_${tid}_dp`);
+        }
+      }
+      const fallbackInfo = await resolveClientDpInfo(env, clientId, config, publicOrigin);
+      return new Response(JSON.stringify({
+        success: true,
+        client: clientId,
+        dpUrl: fallbackInfo.dpUrl,
+        hasCustomDp: false,
+        dpUpdatedAt: ''
+      }), { status: 200, headers: CORS_HEADERS });
+    }
+
+    const dataUrl = body.dataUrl ? String(body.dataUrl).trim() : '';
+    const externalUrl = body.url ? String(body.url).trim() : '';
+
+    if (dataUrl) {
+      if (!/^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(dataUrl)) {
+        return new Response(JSON.stringify({ error: 'Invalid image format. Upload PNG, JPEG, WebP, or GIF.' }), { status: 400, headers: CORS_HEADERS });
+      }
+      if (dataUrl.length > 520000) {
+        return new Response(JSON.stringify({ error: 'Image too large after encoding (max ~380KB).' }), { status: 400, headers: CORS_HEADERS });
+      }
+    } else if (externalUrl) {
+      if (!/^https?:\/\/.+/i.test(externalUrl)) {
+        return new Response(JSON.stringify({ error: 'Image URL must start with https:// or http://' }), { status: 400, headers: CORS_HEADERS });
+      }
+    } else {
+      return new Response(JSON.stringify({ error: 'Provide dataUrl, url, or reset: true' }), { status: 400, headers: CORS_HEADERS });
+    }
+
+    const updatedAt = Date.now().toString();
+    const record = {
+      dataUrl: dataUrl || '',
+      url: externalUrl || '',
+      updatedAt,
+      uploadedBy: requesterEmail
+    };
+
+    if (env && env.ZENSTRO_KV) {
+      for (const tid of targetIds) {
+        await env.ZENSTRO_KV.put(`client_${tid}_dp`, JSON.stringify(record));
+      }
+    }
+
+    const dpUrl = `${publicOrigin}/api/client-hub?action=dp&client=${encodeURIComponent(clientId)}&v=${encodeURIComponent(updatedAt)}`;
+    return new Response(JSON.stringify({
+      success: true,
+      client: clientId,
+      dpUrl,
+      hasCustomDp: true,
+      dpUpdatedAt: updatedAt,
+      updatedTargets: targetIds
+    }), { status: 200, headers: CORS_HEADERS });
   }
 
   return new Response(JSON.stringify({ error: 'Invalid POST action' }), { status: 400, headers: CORS_HEADERS });
