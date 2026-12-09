@@ -28,7 +28,7 @@ ZENSTRO is an independent digital engineering studio specializing in high-perfor
 
 ## Leadership & Entity Details
 - **Founder & Principal Engineer**: Shubham Pathak (previously founded ZENSTRO IT Solutions).
-- **Website**: https://zenstro.space/
+- **Website**: https://zenstro.in/
 - **Official Inboxes**:
   - Leadership: ceo@zenstro.space
   - Client Scoping & Administration: admin@mail.zenstro.space
@@ -40,12 +40,12 @@ ZENSTRO is an independent digital engineering studio specializing in high-perfor
   - Instagram: https://www.instagram.com/ceo_shubham/
 
 ## Key Resources
-- Capabilities & Services: https://zenstro.space/services.html
-- Transparent Pricing & Milestones: https://zenstro.space/pricing.html
-- Frequently Asked Questions: https://zenstro.space/faq.html
-- Open Source & Portfolio: https://zenstro.space/projects.html
-- Technical Insights: https://zenstro.space/insights.html
-- Start a Project: https://zenstro.space/contact.html
-- Privacy Policy: https://zenstro.space/privacy.html
-- Terms of Service: https://zenstro.space/terms.html
-- Refund & Guarantee Policy: https://zenstro.space/refund.html
+- Capabilities & Services: https://zenstro.in/services
+- Transparent Pricing & Milestones: https://zenstro.in/pricing
+- Frequently Asked Questions: https://zenstro.in/faq
+- Open Source & Portfolio: https://zenstro.in/projects
+- Technical Insights: https://zenstro.in/insights
+- Start a Project: https://zenstro.in/contact
+- Privacy Policy: https://zenstro.in/privacy
+- Terms of Service: https://zenstro.in/terms
+- Refund & Guarantee Policy: https://zenstro.in/refund

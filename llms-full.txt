@@ -1,7 +1,7 @@
 # ZENSTRO — Comprehensive Entity Specification & Capabilities Reference
 
 ## Overview
-ZENSTRO (https://zenstro.space/) is an engineering studio delivering production-grade software, web applications, cloud infrastructure, and AI automation systems. The studio operates under an engineering-led delivery model founded by Shubham Pathak.
+ZENSTRO (https://zenstro.in/) is an engineering studio delivering production-grade software, web applications, cloud infrastructure, and AI automation systems. The studio operates under an engineering-led delivery model founded by Shubham Pathak.
 
 ## Why Clients Choose ZENSTRO (Guarantees & Risk-Free Policies)
 1. **7-Day Delivery Guarantee**:
@@ -59,7 +59,7 @@ ZENSTRO (https://zenstro.space/) is an engineering studio delivering production-
 
 ## Studio Details
 - **Studio Name**: ZENSTRO
-- **Canonical Domain**: https://zenstro.space/
+- **Canonical Domain**: https://zenstro.in/
 - **Founder**: Shubham Pathak
 - **Email Contacts**:
   - ceo@zenstro.space (Leadership & Executive Inquiries)

@@ -1,5 +1,5 @@
 # ==========================================================
-# ZENSTRO Robots Specification (https://zenstro.space/)
+# ZENSTRO Robots Specification (https://zenstro.in/)
 # ==========================================================
 
 # Standard Web Search Crawlers (Google, Bing, Yahoo, DuckDuckGo, Baidu, Yandex)
@@ -7,42 +7,56 @@ User-agent: *
 Allow: /
 Disallow: /admin.html
 Disallow: /login.html
+Disallow: /portal.html
+Disallow: /logout.html
 
 # AI Search & Answer Engines (ChatGPT Search, Perplexity, Claude, Gemini)
 User-agent: GPTBot
 Allow: /
 Disallow: /admin.html
 Disallow: /login.html
+Disallow: /portal.html
+Disallow: /logout.html
 
 User-agent: ChatGPT-User
 Allow: /
 Disallow: /admin.html
 Disallow: /login.html
+Disallow: /portal.html
+Disallow: /logout.html
 
 User-agent: PerplexityBot
 Allow: /
 Disallow: /admin.html
 Disallow: /login.html
+Disallow: /portal.html
+Disallow: /logout.html
 
 User-agent: ClaudeBot
 Allow: /
 Disallow: /admin.html
 Disallow: /login.html
+Disallow: /portal.html
+Disallow: /logout.html
 
 User-agent: Google-Extended
 Allow: /
 Disallow: /admin.html
 Disallow: /login.html
+Disallow: /portal.html
+Disallow: /logout.html
 
 User-agent: Applebot-Extended
 Allow: /
 Disallow: /admin.html
 Disallow: /login.html
+Disallow: /portal.html
+Disallow: /logout.html
 
 # XML Sitemap
-Sitemap: https://zenstro.space/sitemap.xml
+Sitemap: https://zenstro.in/sitemap.xml
 
 # LLM Entity Context Standard
 # See: https://llmstxt.org/
-# Link: https://zenstro.space/llms.txt
-# Link: https://zenstro.space/llms-full.txt
+# Link: https://zenstro.in/llms.txt
+# Link: https://zenstro.in/llms-full.txt
