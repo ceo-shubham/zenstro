@@ -1,4 +1,4 @@
-﻿# ZENSTRO â€” Company Profile
+# ZENSTRO — Company Profile
 
 ## 1. Company Overview
 
@@ -6,7 +6,7 @@
 
 ZENSTRO is a modern technology studio built on the foundation of practical experience in web development and software solutions, established with a strong focus on innovation, reliability, automation, artificial intelligence, cloud infrastructure, cybersecurity, and long-term technology partnerships.
 
-The company works across the complete technology lifecycleâ€”from understanding a business problem and planning an MVP to designing, developing, deploying, securing, and continuously improving the final digital product.
+The company works across the complete technology lifecycle—from understanding a business problem and planning an MVP to designing, developing, deploying, securing, and continuously improving the final digital product.
 
 ZENSTRO aims to make high-quality technology **accessible, affordable, scalable, and fast**, while maintaining professional development standards and transparent relationships with clients.
 
@@ -51,9 +51,9 @@ Projects are supported by a **signed MVP scope document**, which establishes wha
 
 The company's standard milestone structure divides project payments into three stages:
 
-* **30%** â€” Initial/project commencement milestone
-* **30%** â€” Development/progress milestone
-* **40%** â€” Final delivery and completion milestone
+* **30%** — Initial/project commencement milestone
+* **30%** — Development/progress milestone
+* **40%** — Final delivery and completion milestone
 
 This structure creates a balance between the client's financial protection and the company's ability to execute the project efficiently.
 
@@ -75,10 +75,10 @@ The **ZENSTRO Web** division focuses on building modern, responsive, high-perfor
 
 ### Services include:
 
-* **Custom Websites** â€” Professionally designed websites tailored to a company's brand, goals, and requirements.
-* **Web Applications** â€” Interactive and functional browser-based applications designed for business operations and customer-facing services.
-* **Landing Pages** â€” Conversion-focused landing pages for products, services, campaigns, advertisements, and lead generation.
-* **E-Commerce** â€” Online stores and digital commerce platforms for selling products and services through the web.
+* **Custom Websites** — Professionally designed websites tailored to a company's brand, goals, and requirements.
+* **Web Applications** — Interactive and functional browser-based applications designed for business operations and customer-facing services.
+* **Landing Pages** — Conversion-focused landing pages for products, services, campaigns, advertisements, and lead generation.
+* **E-Commerce** — Online stores and digital commerce platforms for selling products and services through the web.
 
 The web division focuses on usability, responsiveness, performance, scalability, and modern user experiences.
 
@@ -90,10 +90,10 @@ The **ZENSTRO Software** division focuses on developing customized business soft
 
 ### Services include:
 
-* **SaaS Products** â€” Cloud-based Software-as-a-Service platforms designed for recurring-use business models.
-* **ERP** â€” Enterprise Resource Planning systems that help businesses manage operations, resources, workflows, and internal processes.
-* **CRM** â€” Customer Relationship Management systems for managing leads, customers, sales processes, communication, and business relationships.
-* **Custom Software** â€” Purpose-built software developed around the exact operational requirements of a business.
+* **SaaS Products** — Cloud-based Software-as-a-Service platforms designed for recurring-use business models.
+* **ERP** — Enterprise Resource Planning systems that help businesses manage operations, resources, workflows, and internal processes.
+* **CRM** — Customer Relationship Management systems for managing leads, customers, sales processes, communication, and business relationships.
+* **Custom Software** — Purpose-built software developed around the exact operational requirements of a business.
 
 The objective is to replace inefficient manual processes with centralized, scalable, and maintainable software systems.
 
@@ -105,10 +105,10 @@ The **ZENSTRO AI** division focuses on integrating artificial intelligence into 
 
 ### Services include:
 
-* **AI Automation** â€” Automating repetitive business processes using artificial intelligence.
-* **AI Agents** â€” Intelligent systems capable of performing tasks, interacting with users, processing information, and assisting business workflows.
-* **LLM Integration** â€” Integration of large language models into websites, applications, internal systems, and business platforms.
-* **Chatbots** â€” AI-powered conversational systems for customer support, information retrieval, lead qualification, and business assistance.
+* **AI Automation** — Automating repetitive business processes using artificial intelligence.
+* **AI Agents** — Intelligent systems capable of performing tasks, interacting with users, processing information, and assisting business workflows.
+* **LLM Integration** — Integration of large language models into websites, applications, internal systems, and business platforms.
+* **Chatbots** — AI-powered conversational systems for customer support, information retrieval, lead qualification, and business assistance.
 
 ZENSTRO uses modern AI technologies to help organizations reduce repetitive work, improve efficiency, and build intelligent digital experiences.
 
@@ -120,10 +120,10 @@ The **ZENSTRO Cloud** division handles infrastructure, deployment, operations, a
 
 ### Services include:
 
-* **Cloud Infrastructure** â€” Designing and configuring infrastructure required to host and operate digital applications.
-* **Deployment** â€” Deploying websites, applications, APIs, databases, and other services into production environments.
-* **DevOps** â€” Implementing development and operations practices to improve deployment, automation, reliability, and scalability.
-* **Monitoring** â€” Monitoring applications and infrastructure to identify performance issues, failures, downtime, and operational problems.
+* **Cloud Infrastructure** — Designing and configuring infrastructure required to host and operate digital applications.
+* **Deployment** — Deploying websites, applications, APIs, databases, and other services into production environments.
+* **DevOps** — Implementing development and operations practices to improve deployment, automation, reliability, and scalability.
+* **Monitoring** — Monitoring applications and infrastructure to identify performance issues, failures, downtime, and operational problems.
 
 The cloud division helps ensure that applications are not only developed but also deployed and maintained properly in production environments.
 
@@ -135,10 +135,10 @@ The **ZENSTRO Security** division focuses on improving the security and resilien
 
 ### Services include:
 
-* **Security Audits** â€” Reviewing systems and applications to identify potential vulnerabilities and security weaknesses.
-* **Cloudflare** â€” Using Cloudflare-based security, networking, DNS, protection, and performance capabilities where appropriate.
-* **Authentication** â€” Implementing secure user authentication and access-control mechanisms.
-* **Hardening** â€” Strengthening servers, applications, networks, and infrastructure against common security threats.
+* **Security Audits** — Reviewing systems and applications to identify potential vulnerabilities and security weaknesses.
+* **Cloudflare** — Using Cloudflare-based security, networking, DNS, protection, and performance capabilities where appropriate.
+* **Authentication** — Implementing secure user authentication and access-control mechanisms.
+* **Hardening** — Strengthening servers, applications, networks, and infrastructure against common security threats.
 
 Security is considered an important part of the development lifecycle rather than something added only after a product is completed.
 
@@ -150,10 +150,10 @@ The **ZENSTRO Consulting** division provides technology guidance to organization
 
 ### Services include:
 
-* **Technology Consulting** â€” Helping businesses identify appropriate technologies and technical approaches for their requirements.
-* **Architecture** â€” Planning scalable and maintainable technical architectures for applications and digital platforms.
-* **MVP Planning** â€” Helping startups and businesses define the core features, technical requirements, and development direction of a Minimum Viable Product.
-* **Digital Transformation** â€” Helping businesses modernize traditional processes through software, automation, cloud technologies, and digital systems.
+* **Technology Consulting** — Helping businesses identify appropriate technologies and technical approaches for their requirements.
+* **Architecture** — Planning scalable and maintainable technical architectures for applications and digital platforms.
+* **MVP Planning** — Helping startups and businesses define the core features, technical requirements, and development direction of a Minimum Viable Product.
+* **Digital Transformation** — Helping businesses modernize traditional processes through software, automation, cloud technologies, and digital systems.
 
 The consulting division helps clients make better technology decisions before investing heavily in development.
 
@@ -265,7 +265,7 @@ His approach emphasizes:
 
 The core philosophy is represented by the statement:
 
-> "Technology should simplify businesses, automate repetitive work, and create opportunities for growth. At ZENSTRO, we don't just build softwareâ€”we build long-term partnerships based on trust, quality, and innovation."
+> "Technology should simplify businesses, automate repetitive work, and create opportunities for growth. At ZENSTRO, we don't just build software—we build long-term partnerships based on trust, quality, and innovation."
 
 This philosophy connects ZENSTRO's technical capabilities with its broader goal of helping businesses grow through technology.
 
@@ -354,7 +354,7 @@ Its overall approach combines:
 
 The ultimate goal is to help businesses use technology not merely as an operational tool, but as a foundation for **growth, efficiency, automation, and long-term competitive advantage**.
 
-**ZENSTRO â€” Innovate. Automate. Scale.**
+**ZENSTRO — Innovate. Automate. Scale.**
 
 **Shubham Pathak**
 Founder & CEO, ZENSTRO
