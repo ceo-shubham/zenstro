@@ -2946,7 +2946,10 @@
         };
 
         // Fetch dynamic configuration from API
-        fetch(`/api/client-hub?action=config&client=${encodeURIComponent(clientId)}`)
+        fetch(`/api/client-hub?action=config&client=${encodeURIComponent(clientId)}&_t=${Date.now()}`, {
+          cache: 'no-store',
+          headers: { 'X-Zenstro-User': currentUserEmail }
+        })
           .then(res => res.json())
           .then(data => {
             if (data && data.name) {
@@ -2963,6 +2966,12 @@
                   const label = typeof f === 'string' ? f : (f.name ? `${f.name} <${f.email}>` : f.email);
                   return { value: f.id || ('from_' + i), label: label };
                 });
+                const firstFromEmail = typeof fromList[0] === 'string' ? fromList[0] : fromList[0].email;
+                if (firstFromEmail) {
+                  ws.readerTo = `to ${firstFromEmail}`;
+                  const readerTo = document.getElementById('reader-to-line');
+                  if (readerTo) readerTo.textContent = ws.readerTo;
+                }
               }
 
               document.title = `Inbox — ${data.name} Mail Workspace`;

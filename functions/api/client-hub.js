@@ -10,6 +10,7 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Zenstro-Client, X-Zenstro-User',
+  'Cache-Control': 'no-store, no-cache, must-revalidate',
   'Content-Type': 'application/json'
 };
 
@@ -1025,12 +1026,17 @@ export async function onRequestPost(context) {
       if (!authEmails.includes(sa)) authEmails.push(sa);
     }
 
+    let rawWebsite = String(body.websiteUrl || '').trim();
+    if (rawWebsite && !/^https?:\/\//i.test(rawWebsite)) {
+      rawWebsite = 'https://' + rawWebsite;
+    }
+
     const newConfig = {
       id: slug,
       name: name,
       tagline: String(body.tagline || `${name} Enterprise Mail & Compliance Suite`).trim(),
       domain: domain,
-      websiteUrl: String(body.websiteUrl || `https://${domain}`).trim(),
+      websiteUrl: rawWebsite || `https://${domain}`,
       phone: String(body.phone || '').trim(),
       logo: String(body.logo || '').trim(),
       resendApiKey: resendApiKey,
@@ -1047,40 +1053,62 @@ export async function onRequestPost(context) {
       createdAt: new Date().toISOString()
     };
 
-    if (env && env.ZENSTRO_KV) {
-      try {
-        await env.ZENSTRO_KV.put(`client_${slug}_config`, JSON.stringify(newConfig));
-        await env.ZENSTRO_KV.put(`client_${slug}_resend_key`, resendApiKey);
-        await env.ZENSTRO_KV.put(`client_${slug}_authorized_emails`, JSON.stringify(authEmails));
-        await env.ZENSTRO_KV.put(`client_${slug}_inbox`, JSON.stringify([]));
-        await env.ZENSTRO_KV.put(`client_${slug}_outbox`, JSON.stringify([]));
-        await env.ZENSTRO_KV.put(`client_${slug}_trash`, JSON.stringify([]));
-        await env.ZENSTRO_KV.put(`client_${slug}_drafts`, JSON.stringify([]));
-
-        let customList = [];
-        const rawCustom = await env.ZENSTRO_KV.get('zenstro_custom_clients');
-        if (rawCustom) {
-          try { customList = JSON.parse(rawCustom); } catch(e) {}
-        }
-        if (!Array.isArray(customList)) customList = [];
-        const existingIdx = customList.findIndex(c => (typeof c === 'string' ? c : c.id) === slug);
-        if (existingIdx >= 0) {
-          customList[existingIdx] = newConfig;
-        } else {
-          customList.push(newConfig);
-        }
-        await env.ZENSTRO_KV.put('zenstro_custom_clients', JSON.stringify(customList));
-      } catch (kvErr) {
-        console.error('Error saving new client to KV:', kvErr);
-      }
+    if (!env || !env.ZENSTRO_KV) {
+      return new Response(JSON.stringify({
+        error: 'Cloudflare KV (ZENSTRO_KV) binding is not configured on this environment.'
+      }), { status: 500, headers: CORS_HEADERS });
     }
+
+    try {
+      await env.ZENSTRO_KV.put(`client_${slug}_config`, JSON.stringify(newConfig));
+      await env.ZENSTRO_KV.put(`client_${slug}_resend_key`, resendApiKey);
+      await env.ZENSTRO_KV.put(`client_${slug}_authorized_emails`, JSON.stringify(authEmails));
+
+      let customList = [];
+      const rawCustom = await env.ZENSTRO_KV.get('zenstro_custom_clients');
+      if (rawCustom) {
+        try { customList = JSON.parse(rawCustom); } catch(e) {}
+      }
+      if (!Array.isArray(customList)) customList = [];
+      const existingIdx = customList.findIndex(c => (typeof c === 'string' ? c : c.id) === slug);
+      if (existingIdx >= 0) {
+        customList[existingIdx] = newConfig;
+      } else {
+        customList.push(newConfig);
+      }
+      await env.ZENSTRO_KV.put('zenstro_custom_clients', JSON.stringify(customList));
+    } catch (kvErr) {
+      console.error('Error saving new client to KV:', kvErr);
+      return new Response(JSON.stringify({
+        error: 'Failed to save client workspace to Cloudflare KV: ' + (kvErr && kvErr.message ? kvErr.message : 'Storage write failed')
+      }), { status: 500, headers: CORS_HEADERS });
+    }
+
+    const publicOrigin = getPublicOrigin(url);
+    const safeClient = {
+      id: newConfig.id,
+      name: newConfig.name,
+      tagline: newConfig.tagline,
+      domain: newConfig.domain,
+      websiteUrl: newConfig.websiteUrl,
+      phone: newConfig.phone,
+      logo: newConfig.logo,
+      dpUrl: getFallbackLogoUrl(newConfig.id, newConfig, publicOrigin),
+      hasCustomDp: false,
+      dpUpdatedAt: '',
+      businessEmails: fromList.map(a => a.email),
+      authorizedEmails: authEmails,
+      hosting: newConfig.hosting,
+      createdAt: newConfig.createdAt,
+      isBuiltin: false
+    };
 
     return new Response(JSON.stringify({
       success: true,
       message: `Client Workspace "${name}" provisioned successfully.`,
-      client: newConfig,
+      client: safeClient,
       portalUrl: `/portal.html?client=${slug}`,
-      webhookUrl: `https://zenstro.space/api/client-hub?action=webhook&client=${slug}`
+      webhookUrl: `${publicOrigin}/api/client-hub?action=webhook&client=${slug}`
     }), { status: 200, headers: CORS_HEADERS });
   }
 

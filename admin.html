@@ -2282,7 +2282,7 @@
           </div>
           <div>
             <label class="modal-label" for="new-client-website">Website URL</label>
-            <input type="url" id="new-client-website" class="modal-input" placeholder="https://acmecorp.com">
+            <input type="text" id="new-client-website" class="modal-input" placeholder="https://acmecorp.com">
           </div>
         </div>
 
@@ -5519,19 +5519,66 @@
 
       // ============ TAB: MANAGED CLIENT PORTALS (DYNAMIC + PROVISIONING) ============
       let cachedClientsList = null;
+      const RECENT_CLIENTS_CACHE_KEY = 'zenstro_recent_clients_cache';
+
+      function getRecentClientsOverlay() {
+        try {
+          const raw = localStorage.getItem(RECENT_CLIENTS_CACHE_KEY);
+          if (!raw) return { added: [], deleted: [] };
+          const parsed = JSON.parse(raw);
+          const now = Date.now();
+          const added = Array.isArray(parsed.added) ? parsed.added.filter(x => x && x.client && (now - (x.ts || 0) < 120000)) : [];
+          const deleted = Array.isArray(parsed.deleted) ? parsed.deleted.filter(x => x && x.id && (now - (x.ts || 0) < 120000)) : [];
+          return { added, deleted };
+        } catch (e) {
+          return { added: [], deleted: [] };
+        }
+      }
+
+      function saveRecentClientAdded(clientObj) {
+        if (!clientObj || !clientObj.id) return;
+        const overlay = getRecentClientsOverlay();
+        overlay.deleted = overlay.deleted.filter(d => d.id !== clientObj.id);
+        overlay.added = overlay.added.filter(a => a.client.id !== clientObj.id);
+        overlay.added.push({ client: clientObj, ts: Date.now() });
+        try { localStorage.setItem(RECENT_CLIENTS_CACHE_KEY, JSON.stringify(overlay)); } catch (e) {}
+      }
+
+      function saveRecentClientDeleted(clientId) {
+        if (!clientId) return;
+        const overlay = getRecentClientsOverlay();
+        overlay.added = overlay.added.filter(a => a.client.id !== clientId);
+        overlay.deleted = overlay.deleted.filter(d => d.id !== clientId);
+        overlay.deleted.push({ id: clientId, ts: Date.now() });
+        try { localStorage.setItem(RECENT_CLIENTS_CACHE_KEY, JSON.stringify(overlay)); } catch (e) {}
+      }
+
+      function mergeRecentClientsOverlay(list) {
+        const overlay = getRecentClientsOverlay();
+        const deletedIds = new Set(overlay.deleted.map(d => d.id));
+        const merged = (Array.isArray(list) ? list : []).filter(c => c && !deletedIds.has(c.id));
+        for (const item of overlay.added) {
+          if (item && item.client && !merged.some(c => c.id === item.client.id)) {
+            merged.push(item.client);
+          }
+        }
+        return merged;
+      }
 
       async function fetchClientsList(forceRefresh) {
         if (!forceRefresh && cachedClientsList) return cachedClientsList;
         try {
-          const res = await fetch('/api/client-hub?action=list_clients', {
+          const res = await fetch(`/api/client-hub?action=list_clients&_t=${Date.now()}`, {
+            cache: 'no-store',
             headers: { 'X-Zenstro-User': currentAdminEmail }
           });
           if (res.ok) {
             const data = await res.json();
             if (data && data.success && Array.isArray(data.clients)) {
+              const merged = mergeRecentClientsOverlay(data.clients);
               const visibleClients = isSoleOwnerSession
-                ? data.clients
-                : data.clients.filter(c => c.id !== 'zenstro-in');
+                ? merged
+                : merged.filter(c => c.id !== 'zenstro-in');
               cachedClientsList = visibleClients;
               const countBadge = document.getElementById('tab-count-clients');
               if (countBadge) countBadge.textContent = visibleClients.length;
@@ -5541,7 +5588,7 @@
         } catch (e) {
           console.error('Error loading dynamic clients:', e);
         }
-        const fallback = (window.ZENSTRO_CONFIG && window.ZENSTRO_CONFIG.clients) || [];
+        const fallback = mergeRecentClientsOverlay((window.ZENSTRO_CONFIG && window.ZENSTRO_CONFIG.clients) || []);
         return isSoleOwnerSession ? fallback : fallback.filter(c => !c.restrictedToSoleOwner && c.id !== 'zenstro-in');
       }
 
@@ -5696,8 +5743,13 @@
       };
 
       window.updateSlugPreview = function(slug) {
+        const idInput = document.getElementById('new-client-id');
+        const cleanSlug = String(slug || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').substring(0, 32);
+        if (idInput && idInput.value !== cleanSlug) {
+          idInput.value = cleanSlug;
+        }
         const preview = document.getElementById('preview-client-slug');
-        if (preview) preview.textContent = slug || 'acme';
+        if (preview) preview.textContent = cleanSlug || 'acme';
       };
 
       window.autoUpdateDomainPlaceholders = function(dom) {
@@ -5744,7 +5796,10 @@
         const name = document.getElementById('new-client-name').value.trim();
         const id = document.getElementById('new-client-id').value.trim().toLowerCase();
         const domain = document.getElementById('new-client-domain').value.trim();
-        const websiteUrl = document.getElementById('new-client-website').value.trim();
+        let websiteUrl = document.getElementById('new-client-website').value.trim();
+        if (websiteUrl && !/^https?:\/\//i.test(websiteUrl)) {
+          websiteUrl = 'https://' + websiteUrl;
+        }
         const resendApiKey = document.getElementById('new-client-resend-key').value.trim();
         const inboxes = document.getElementById('new-client-inboxes').value.trim();
         const authEmails = document.getElementById('new-client-auth-emails').value.trim();
@@ -5804,11 +5859,17 @@
           try { data = rawText ? JSON.parse(rawText) : null; } catch (parseErr) {}
 
           if (res.ok && data && data.success) {
+            if (data.client) {
+              saveRecentClientAdded(data.client);
+            }
             showAdminToast(`Workspace "${name}" provisioned successfully!`);
             closeCreateClientModal();
             document.getElementById('form-create-client').reset();
-            // Refresh list
+            const previewSlug = document.getElementById('preview-client-slug');
+            if (previewSlug) previewSlug.textContent = 'acme';
+            // Refresh list immediately with overlay protection against KV eventual consistency
             cachedClientsList = null;
+            await fetchClientsList(true);
             await renderClientsTab();
           } else {
             if (alertEl) {
@@ -5847,8 +5908,10 @@
           });
           const data = await res.json();
           if (res.ok && data.success) {
+            saveRecentClientDeleted(clientId);
             showToast(`Client "${clientName}" deleted.`);
             cachedClientsList = null;
+            await fetchClientsList(true);
             await renderClientsTab();
           } else {
             alert((data && data.error) || 'Failed to delete client.');
