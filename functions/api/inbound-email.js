@@ -1,3 +1,5 @@
+import { getClientKv } from '../_client-kv.js';
+
 /**
  * Cloudflare Pages Function: /api/inbound-email
  * Universal Inbound Email Gateway for ZENSTRO (*@zenstro.space & *@zenstro.in)
@@ -48,12 +50,13 @@ function resolveForwardSender(toAddress) {
   return { from: 'ZENSTRO Mail <send@zenstro.space>', domain: 'zenstro.space' };
 }
 
-async function resolveClientTargetForRecipient(env, to) {
+async function resolveClientTargetWithConfig(env, to) {
   const lowerTo = String(to || '').toLowerCase();
   const recDomain = extractRecipientDomain(to);
   let clientTarget = lowerTo.includes('easeyourfiling.com')
     ? 'easeyourfiling'
     : (isExactZenstroIn(lowerTo) ? 'zenstro-in' : 'zenstro');
+  let clientConfig = null;
   if (env && env.ZENSTRO_KV) {
     try {
       const rawCustom = await env.ZENSTRO_KV.get('zenstro_custom_clients');
@@ -61,12 +64,19 @@ async function resolveClientTargetForRecipient(env, to) {
         const customClients = JSON.parse(rawCustom);
         if (Array.isArray(customClients)) {
           const customMatch = customClients.find(c => c && c.domain && recDomain === String(c.domain).toLowerCase());
-          if (customMatch && customMatch.id) clientTarget = customMatch.id;
+          if (customMatch && customMatch.id) {
+            clientTarget = customMatch.id;
+            clientConfig = customMatch;
+            try {
+              const fullRaw = await env.ZENSTRO_KV.get(`client_${clientTarget}_config`);
+              if (fullRaw) clientConfig = JSON.parse(fullRaw);
+            } catch (e) {}
+          }
         }
       }
     } catch (e) {}
   }
-  return clientTarget;
+  return { clientTarget, clientConfig };
 }
 
 async function forwardInboundToSoleOwner({ env, resendApiKey, emailId, to, from, senderEmail, subject, message, htmlContent, createdAt, cleanAttachments, notificationEmail }) {
@@ -497,8 +507,9 @@ export async function onRequestPost(context) {
         }
 
         // C. Route Directly into Client Workspace Inbox (check custom provisioned domains first)
-        const clientTarget = await resolveClientTargetForRecipient(env, to);
-        const rawClientInbox = await env.ZENSTRO_KV.get(`client_${clientTarget}_inbox`);
+        const { clientTarget, clientConfig } = await resolveClientTargetWithConfig(env, to);
+        const clientKv = getClientKv(env, clientTarget, clientConfig);
+        const rawClientInbox = clientKv ? await clientKv.get(`client_${clientTarget}_inbox`) : null;
         let clientInboxList = rawClientInbox ? JSON.parse(rawClientInbox) : [];
 
         const existsInClient = clientInboxList.some(item =>
@@ -507,10 +518,10 @@ export async function onRequestPost(context) {
           (item.email === senderEmail && item.subject === subject && Math.abs(new Date(item.createdAt) - new Date(createdAt)) < 60000)
         );
 
-        if (!existsInClient) {
+        if (!existsInClient && clientKv) {
           clientInboxList.unshift(inboundItem);
           if (clientInboxList.length > 500) clientInboxList = clientInboxList.slice(0, 500);
-          await env.ZENSTRO_KV.put(`client_${clientTarget}_inbox`, JSON.stringify(clientInboxList));
+          await clientKv.put(`client_${clientTarget}_inbox`, JSON.stringify(clientInboxList));
         }
       } catch (kvErr) {
         console.error('KV write error in inbound-email:', kvErr);
@@ -700,13 +711,16 @@ async function syncResendInbound(env, requesterEmail = '') {
 
         // Also route into client inbox (supports custom domains + zenstro.in + zenstro.space)
         try {
-          const clientTarget = await resolveClientTargetForRecipient(env, to);
-          const rawCli = await env.ZENSTRO_KV.get(`client_${clientTarget}_inbox`);
-          let cliList = rawCli ? JSON.parse(rawCli) : [];
-          if (!cliList.some(c => c.id === newInbound.id || c.emailId === newInbound.emailId)) {
-            cliList.unshift(newInbound);
-            if (cliList.length > 500) cliList = cliList.slice(0, 500);
-            await env.ZENSTRO_KV.put(`client_${clientTarget}_inbox`, JSON.stringify(cliList));
+          const { clientTarget, clientConfig } = await resolveClientTargetWithConfig(env, to);
+          const clientKv = getClientKv(env, clientTarget, clientConfig);
+          if (clientKv) {
+            const rawCli = await clientKv.get(`client_${clientTarget}_inbox`);
+            let cliList = rawCli ? JSON.parse(rawCli) : [];
+            if (!cliList.some(c => c.id === newInbound.id || c.emailId === newInbound.emailId)) {
+              cliList.unshift(newInbound);
+              if (cliList.length > 500) cliList = cliList.slice(0, 500);
+              await clientKv.put(`client_${clientTarget}_inbox`, JSON.stringify(cliList));
+            }
           }
         } catch (cliErr) {}
 

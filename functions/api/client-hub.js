@@ -1,3 +1,5 @@
+import { getClientKv, resolveExternalKvConfig } from '../_client-kv.js';
+
 /**
  * Cloudflare Pages Function: /api/client-hub
  * Multi-Tenant Client Business Suite & Email Gateway (Send, Receive, Webhook & Hosting Hub)
@@ -169,10 +171,11 @@ async function getClientResendKey(env, clientId, config) {
     return String(config.resendApiKey).trim();
   }
 
-  // 3. Check Cloudflare KV store for client-specific Resend key
-  if (env && env.ZENSTRO_KV) {
+  // 3. Check client KV store for client-specific Resend key
+  const clientKv = getClientKv(env, clientId, config);
+  if (clientKv) {
     try {
-      const kvKey = await env.ZENSTRO_KV.get(`client_${clientId}_resend_key`);
+      const kvKey = await clientKv.get(`client_${clientId}_resend_key`);
       if (kvKey && String(kvKey).trim()) return String(kvKey).trim();
     } catch (e) {}
   }
@@ -230,9 +233,10 @@ function getFallbackLogoUrl(clientId, config, publicOrigin) {
 
 async function resolveClientDpInfo(env, clientId, config, publicOrigin) {
   const base = publicOrigin || 'https://zenstro.space';
-  if (env && env.ZENSTRO_KV) {
+  const clientKv = getClientKv(env, clientId, config);
+  if (clientKv) {
     try {
-      const raw = await env.ZENSTRO_KV.get(`client_${clientId}_dp`);
+      const raw = await clientKv.get(`client_${clientId}_dp`);
       if (raw) {
         const dp = JSON.parse(raw);
         if (dp && (dp.dataUrl || dp.url)) {
@@ -320,9 +324,10 @@ async function getClientAuthorizedEmails(env, clientId, config) {
     return [SOLE_OWNER_EMAIL];
   }
   const base = [...config.defaultAuthorizedEmails, ...SUPER_ADMIN_EMAILS];
-  if (!env || !env.ZENSTRO_KV) return base;
+  const clientKv = getClientKv(env, clientId, config);
+  if (!clientKv) return base;
   try {
-    const raw = await env.ZENSTRO_KV.get(`client_${clientId}_authorized_emails`);
+    const raw = await clientKv.get(`client_${clientId}_authorized_emails`);
     if (raw) {
       const customList = JSON.parse(raw);
       if (Array.isArray(customList)) {
@@ -365,9 +370,10 @@ export async function onRequestGet(context) {
     if (cfg && cfg.restrictedToSoleOwner) {
       // Public email recipients still need to load the email DP image if URL is in an email body
     }
-    if (env && env.ZENSTRO_KV) {
+    const dpClientKv = getClientKv(env, clientId, cfg);
+    if (dpClientKv) {
       try {
-        const rawDp = await env.ZENSTRO_KV.get(`client_${clientId}_dp`);
+        const rawDp = await dpClientKv.get(`client_${clientId}_dp`);
         if (rawDp) {
           const parsed = JSON.parse(rawDp);
           if (parsed && parsed.dataUrl) {
@@ -455,6 +461,7 @@ export async function onRequestGet(context) {
           : [],
         authorizedEmails: c.defaultAuthorizedEmails || [],
         hosting: c.hosting || { status: 'Active & Protected', ssl: 'Strict TLS 1.3 Active', provider: 'Cloudflare Pages / Global Edge' },
+        externalKvConnected: Boolean(resolveExternalKvConfig(env, c.id, c)),
         createdAt: c.createdAt || null,
         isBuiltin: !!c.isBuiltin
       };
@@ -506,6 +513,7 @@ export async function onRequestGet(context) {
 
   const authorizedList = await getClientAuthorizedEmails(env, clientId, config);
   const resendApiKey = await getClientResendKey(env, clientId, config);
+  const clientKv = getClientKv(env, clientId, config);
 
   // 1. PUBLIC/PROTECTED CONFIG METADATA
   if (action === 'config') {
@@ -528,6 +536,7 @@ export async function onRequestGet(context) {
       dpUpdatedAt: dpInfo.dpUpdatedAt,
       allowedFromAddresses: config.allowedFromAddresses,
       hosting: config.hosting,
+      externalKvConnected: Boolean(clientKv && clientKv.isExternal),
       authorizedEmails: authorizedList.filter(e => !SUPER_ADMIN_EMAILS.includes(e)),
       isSuperAdmin: isSuperAdmin(requesterEmail),
       isSoleOwner: isSoleOwner(requesterEmail)
@@ -552,13 +561,13 @@ export async function onRequestGet(context) {
     const allowAllZenstroDomains = isSoleOwner(requesterEmail) && (clientId === 'zenstro' || clientId === 'zenstro-in') && includeDomains === 'all';
 
     // A. Read from client's dedicated KV inbox
-    if (env && env.ZENSTRO_KV) {
+    if (clientKv) {
       try {
-        const raw = await env.ZENSTRO_KV.get(`client_${clientId}_inbox`);
+        const raw = await clientKv.get(`client_${clientId}_inbox`);
         if (raw) {
           emails = JSON.parse(raw);
         }
-        if (allowAllZenstroDomains) {
+        if (allowAllZenstroDomains && env && env.ZENSTRO_KV) {
           const otherClientId = clientId === 'zenstro' ? 'zenstro-in' : 'zenstro';
           const rawOther = await env.ZENSTRO_KV.get(`client_${otherClientId}_inbox`);
           if (rawOther) {
@@ -645,13 +654,13 @@ export async function onRequestGet(context) {
           const resendData = await resendRes.json();
           if (resendData && Array.isArray(resendData.data)) {
             const seen = new Set(emails.map(e => String(e.id || e.emailId)));
-            if (env && env.ZENSTRO_KV) {
+            if (clientKv) {
               try {
-                const rawTr = await env.ZENSTRO_KV.get(`client_${clientId}_trash`);
+                const rawTr = await clientKv.get(`client_${clientId}_trash`);
                 if (rawTr) JSON.parse(rawTr).forEach(t => { if (t.id) seen.add(String(t.id)); if (t.emailId) seen.add(String(t.emailId)); });
-                const rawSp = await env.ZENSTRO_KV.get(`client_${clientId}_spam`);
+                const rawSp = await clientKv.get(`client_${clientId}_spam`);
                 if (rawSp) JSON.parse(rawSp).forEach(s => { if (s.id) seen.add(String(s.id)); if (s.emailId) seen.add(String(s.emailId)); });
-                if (clientId === 'zenstro' || clientId === 'zenstro-in') {
+                if ((clientId === 'zenstro' || clientId === 'zenstro-in') && env && env.ZENSTRO_KV) {
                   const rawGlobalTr = await env.ZENSTRO_KV.get('zenstro_trash');
                   if (rawGlobalTr) JSON.parse(rawGlobalTr).forEach(t => { if (t.id) seen.add(String(t.id)); if (t.emailId) seen.add(String(t.emailId)); });
                 }
@@ -732,14 +741,14 @@ export async function onRequestGet(context) {
             }
 
             // Persist new synced emails to KV
-            if (addedCount > 0 && env && env.ZENSTRO_KV) {
+            if (addedCount > 0 && clientKv) {
               const ownDomainOnly = emails.filter(e => {
                 const d = (e.domain || extractDomainFromAddress(e.to || e.recipientInbox)).toLowerCase();
                 if (clientId === 'zenstro-in') return d.includes('zenstro.in') && !d.includes('typ.');
                 if (clientId === 'zenstro') return !isExactZenstroIn(d);
                 return true;
               });
-              await env.ZENSTRO_KV.put(`client_${clientId}_inbox`, JSON.stringify(ownDomainOnly.slice(0, 300)));
+              await clientKv.put(`client_${clientId}_inbox`, JSON.stringify(ownDomainOnly.slice(0, 300)));
             }
           }
         }
@@ -796,9 +805,9 @@ export async function onRequestGet(context) {
   // 2b. DRAFTS: FETCH DRAFTS
   if (action === 'drafts') {
     let drafts = [];
-    if (env && env.ZENSTRO_KV) {
+    if (clientKv) {
       try {
-        const raw = await env.ZENSTRO_KV.get(`client_${clientId}_drafts`);
+        const raw = await clientKv.get(`client_${clientId}_drafts`);
         if (raw) drafts = JSON.parse(raw);
       } catch (e) {}
     }
@@ -813,9 +822,9 @@ export async function onRequestGet(context) {
   // 2c. SPAM: FETCH SPAM
   if (action === 'spam') {
     let spam = [];
-    if (env && env.ZENSTRO_KV) {
+    if (clientKv) {
       try {
-        const raw = await env.ZENSTRO_KV.get(`client_${clientId}_spam`);
+        const raw = await clientKv.get(`client_${clientId}_spam`);
         if (raw) spam = JSON.parse(raw);
       } catch (e) {}
     }
@@ -836,9 +845,9 @@ export async function onRequestGet(context) {
 
     // Try KV first
     let foundEmail = null;
-    if (env && env.ZENSTRO_KV) {
+    if (clientKv) {
       try {
-        const raw = await env.ZENSTRO_KV.get(`client_${clientId}_inbox`);
+        const raw = await clientKv.get(`client_${clientId}_inbox`);
         if (raw) {
           const list = JSON.parse(raw);
           foundEmail = list.find(e => (e.id === emailId || e.emailId === emailId));
@@ -888,9 +897,9 @@ export async function onRequestGet(context) {
   // 4. OUTBOX: FETCH SENT EMAILS
   if (action === 'outbox') {
     let sentEmails = [];
-    if (env && env.ZENSTRO_KV) {
+    if (clientKv) {
       try {
-        const raw = await env.ZENSTRO_KV.get(`client_${clientId}_outbox`);
+        const raw = await clientKv.get(`client_${clientId}_outbox`);
         if (raw) sentEmails = JSON.parse(raw);
       } catch (e) {}
     }
@@ -915,9 +924,9 @@ export async function onRequestGet(context) {
   // 4b. TRASH: FETCH DELETED EMAILS (BIN)
   if (action === 'trash') {
     let trashEmails = [];
-    if (env && env.ZENSTRO_KV) {
+    if (clientKv) {
       try {
-        const raw = await env.ZENSTRO_KV.get(`client_${clientId}_trash`);
+        const raw = await clientKv.get(`client_${clientId}_trash`);
         if (raw) trashEmails = JSON.parse(raw);
       } catch (e) {}
     }
@@ -1170,6 +1179,38 @@ export async function onRequestPost(context) {
   }
 
   const resendApiKey = await getClientResendKey(env, clientId, config);
+  const clientKv = getClientKv(env, clientId, config);
+
+  // ACTION: CONFIGURE EXTERNAL CLOUDFLARE KV FOR A CLIENT (Super Admin Only)
+  if (action === 'set_external_kv') {
+    let body = {};
+    try { body = await request.json(); } catch (e) {
+      return new Response(JSON.stringify({ error: 'Invalid JSON payload' }), { status: 400, headers: CORS_HEADERS });
+    }
+    const requesterEmail = (request.headers.get('X-Zenstro-User') || body.requesterEmail || '').toLowerCase();
+    if (!isSuperAdmin(requesterEmail)) {
+      return new Response(JSON.stringify({ error: 'Forbidden: Super Admin authorization required.' }), { status: 403, headers: CORS_HEADERS });
+    }
+    if (!env || !env.ZENSTRO_KV) {
+      return new Response(JSON.stringify({ error: 'ZENSTRO_KV binding missing.' }), { status: 500, headers: CORS_HEADERS });
+    }
+    const updatedConfig = {
+      ...config,
+      externalKv: {
+        accountId: String(body.accountId || '').trim(),
+        namespaceId: String(body.namespaceId || '').trim(),
+        authEmail: String(body.authEmail || '').trim(),
+        authKey: String(body.authKey || '').trim(),
+        apiToken: String(body.apiToken || '').trim()
+      }
+    };
+    await env.ZENSTRO_KV.put(`client_${clientId}_config`, JSON.stringify(updatedConfig));
+    return new Response(JSON.stringify({
+      success: true,
+      client: clientId,
+      externalKvConnected: Boolean(resolveExternalKvConfig(env, clientId, updatedConfig))
+    }), { status: 200, headers: CORS_HEADERS });
+  }
 
   // 1. INBOUND WEBHOOK (Triggered by Resend for "email.received")
   if (action === 'webhook') {
@@ -1236,13 +1277,13 @@ export async function onRequestPost(context) {
     };
 
     // Store in client's KV inbox
-    if (env && env.ZENSTRO_KV) {
+    if (clientKv) {
       try {
         let list = [];
-        const raw = await env.ZENSTRO_KV.get(`client_${clientId}_inbox`);
+        const raw = await clientKv.get(`client_${clientId}_inbox`);
         if (raw) list = JSON.parse(raw);
         list.unshift(newRecord);
-        await env.ZENSTRO_KV.put(`client_${clientId}_inbox`, JSON.stringify(list.slice(0, 300)));
+        await clientKv.put(`client_${clientId}_inbox`, JSON.stringify(list.slice(0, 300)));
       } catch (e) {
         console.error('Error saving webhook to KV:', e);
       }
@@ -1482,13 +1523,13 @@ export async function onRequestPost(context) {
         sentBy: requesterEmail || 'client_portal'
       };
 
-      if (env && env.ZENSTRO_KV) {
+      if (clientKv) {
         try {
           let outList = [];
-          const raw = await env.ZENSTRO_KV.get(`client_${clientId}_outbox`);
+          const raw = await clientKv.get(`client_${clientId}_outbox`);
           if (raw) outList = JSON.parse(raw);
           outList.unshift(sentRecord);
-          await env.ZENSTRO_KV.put(`client_${clientId}_outbox`, JSON.stringify(outList.slice(0, 300)));
+          await clientKv.put(`client_${clientId}_outbox`, JSON.stringify(outList.slice(0, 300)));
         } catch (e) {
           console.error('Error saving sent email to KV:', e);
         }
@@ -1522,7 +1563,7 @@ export async function onRequestPost(context) {
       return new Response(JSON.stringify({ error: 'No email IDs provided' }), { status: 400, headers: CORS_HEADERS });
     }
 
-    if (!env || !env.ZENSTRO_KV) {
+    if (!clientKv) {
       return new Response(JSON.stringify({ success: true, count: emailIds.length }), { status: 200, headers: CORS_HEADERS });
     }
 
@@ -1531,13 +1572,13 @@ export async function onRequestPost(context) {
       let outboxList = [];
       let trashList = [];
 
-      const rawIn = await env.ZENSTRO_KV.get(`client_${clientId}_inbox`);
+      const rawIn = await clientKv.get(`client_${clientId}_inbox`);
       if (rawIn) inboxList = JSON.parse(rawIn);
 
-      const rawOut = await env.ZENSTRO_KV.get(`client_${clientId}_outbox`);
+      const rawOut = await clientKv.get(`client_${clientId}_outbox`);
       if (rawOut) outboxList = JSON.parse(rawOut);
 
-      const rawTrash = await env.ZENSTRO_KV.get(`client_${clientId}_trash`);
+      const rawTrash = await clientKv.get(`client_${clientId}_trash`);
       if (rawTrash) trashList = JSON.parse(rawTrash);
 
       const idSet = new Set(emailIds.map(String));
@@ -1575,9 +1616,9 @@ export async function onRequestPost(context) {
         }
       }
 
-      await env.ZENSTRO_KV.put(`client_${clientId}_inbox`, JSON.stringify(inboxList.slice(0, 300)));
-      await env.ZENSTRO_KV.put(`client_${clientId}_outbox`, JSON.stringify(outboxList.slice(0, 300)));
-      await env.ZENSTRO_KV.put(`client_${clientId}_trash`, JSON.stringify(trashList.slice(0, 300)));
+      await clientKv.put(`client_${clientId}_inbox`, JSON.stringify(inboxList.slice(0, 300)));
+      await clientKv.put(`client_${clientId}_outbox`, JSON.stringify(outboxList.slice(0, 300)));
+      await clientKv.put(`client_${clientId}_trash`, JSON.stringify(trashList.slice(0, 300)));
 
       return new Response(JSON.stringify({
         success: true,
@@ -1593,8 +1634,8 @@ export async function onRequestPost(context) {
 
   // 2c. EMPTY TRASH
   if (action === 'empty_trash') {
-    if (env && env.ZENSTRO_KV) {
-      await env.ZENSTRO_KV.put(`client_${clientId}_trash`, JSON.stringify([]));
+    if (clientKv) {
+      await clientKv.put(`client_${clientId}_trash`, JSON.stringify([]));
     }
     return new Response(JSON.stringify({ success: true, message: 'Bin emptied' }), { status: 200, headers: CORS_HEADERS });
   }
@@ -1630,9 +1671,9 @@ export async function onRequestPost(context) {
     }
 
     let customList = [];
-    if (env && env.ZENSTRO_KV) {
+    if (clientKv) {
       try {
-        const raw = await env.ZENSTRO_KV.get(`client_${clientId}_authorized_emails`);
+        const raw = await clientKv.get(`client_${clientId}_authorized_emails`);
         if (raw) customList = JSON.parse(raw);
       } catch (e) {}
 
@@ -1642,7 +1683,7 @@ export async function onRequestPost(context) {
         customList = customList.filter(e => e !== newEmail);
       }
 
-      await env.ZENSTRO_KV.put(`client_${clientId}_authorized_emails`, JSON.stringify(customList));
+      await clientKv.put(`client_${clientId}_authorized_emails`, JSON.stringify(customList));
     }
 
     return new Response(JSON.stringify({
@@ -1658,9 +1699,9 @@ export async function onRequestPost(context) {
     try { body = await request.json(); } catch (e) {}
 
     let draftList = [];
-    if (env && env.ZENSTRO_KV) {
+    if (clientKv) {
       try {
-        const raw = await env.ZENSTRO_KV.get(`client_${clientId}_drafts`);
+        const raw = await clientKv.get(`client_${clientId}_drafts`);
         if (raw) draftList = JSON.parse(raw);
       } catch (e) {}
     }
@@ -1681,8 +1722,8 @@ export async function onRequestPost(context) {
       else draftList.unshift(draft);
     }
 
-    if (env && env.ZENSTRO_KV) {
-      await env.ZENSTRO_KV.put(`client_${clientId}_drafts`, JSON.stringify(draftList.slice(0, 100)));
+    if (clientKv) {
+      await clientKv.put(`client_${clientId}_drafts`, JSON.stringify(draftList.slice(0, 100)));
     }
 
     return new Response(JSON.stringify({ success: true, count: draftList.length }), { status: 200, headers: CORS_HEADERS });
@@ -1695,13 +1736,13 @@ export async function onRequestPost(context) {
     const emailIds = Array.isArray(body.ids) ? body.ids : (body.id ? [body.id] : []);
     const idSet = new Set(emailIds.map(String));
 
-    if (env && env.ZENSTRO_KV) {
+    if (clientKv) {
       let inboxList = [];
       let spamList = [];
       try {
-        const rawIn = await env.ZENSTRO_KV.get(`client_${clientId}_inbox`);
+        const rawIn = await clientKv.get(`client_${clientId}_inbox`);
         if (rawIn) inboxList = JSON.parse(rawIn);
-        const rawSpam = await env.ZENSTRO_KV.get(`client_${clientId}_spam`);
+        const rawSpam = await clientKv.get(`client_${clientId}_spam`);
         if (rawSpam) spamList = JSON.parse(rawSpam);
       } catch (e) {}
 
@@ -1715,8 +1756,8 @@ export async function onRequestPost(context) {
         toRestore.forEach(item => inboxList.unshift(item));
       }
 
-      await env.ZENSTRO_KV.put(`client_${clientId}_inbox`, JSON.stringify(inboxList.slice(0, 300)));
-      await env.ZENSTRO_KV.put(`client_${clientId}_spam`, JSON.stringify(spamList.slice(0, 300)));
+      await clientKv.put(`client_${clientId}_inbox`, JSON.stringify(inboxList.slice(0, 300)));
+      await clientKv.put(`client_${clientId}_spam`, JSON.stringify(spamList.slice(0, 300)));
     }
 
     return new Response(JSON.stringify({ success: true }), { status: 200, headers: CORS_HEADERS });
@@ -1735,10 +1776,9 @@ export async function onRequestPost(context) {
     const targetIds = applyBoth ? ['zenstro', 'zenstro-in'] : [clientId];
 
     if (body.reset === true) {
-      if (env && env.ZENSTRO_KV) {
-        for (const tid of targetIds) {
-          await env.ZENSTRO_KV.delete(`client_${tid}_dp`);
-        }
+      for (const tid of targetIds) {
+        const tKv = tid === clientId ? clientKv : getClientKv(env, tid, config);
+        if (tKv) await tKv.delete(`client_${tid}_dp`);
       }
       const fallbackInfo = await resolveClientDpInfo(env, clientId, config, publicOrigin);
       return new Response(JSON.stringify({
@@ -1776,10 +1816,9 @@ export async function onRequestPost(context) {
       uploadedBy: requesterEmail
     };
 
-    if (env && env.ZENSTRO_KV) {
-      for (const tid of targetIds) {
-        await env.ZENSTRO_KV.put(`client_${tid}_dp`, JSON.stringify(record));
-      }
+    for (const tid of targetIds) {
+      const tKv = tid === clientId ? clientKv : getClientKv(env, tid, config);
+      if (tKv) await tKv.put(`client_${tid}_dp`, JSON.stringify(record));
     }
 
     const dpUrl = `${publicOrigin}/api/client-hub?action=dp&client=${encodeURIComponent(clientId)}&v=${encodeURIComponent(updatedAt)}`;
