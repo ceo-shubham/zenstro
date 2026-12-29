@@ -153,28 +153,40 @@ export async function onRequestOptions() {
 
 // Safely retrieve Resend API Key for a client
 async function getClientResendKey(env, clientId, config) {
-  // 1. Check environment variable
-  const envVar = env && (env[`RESEND_KEY_${clientId.toUpperCase()}`] || env.RESEND_API_KEY || env.RESEND_API_KEY_EASEYOURFILING);
-  if (envVar) return envVar;
+  const safeSlug = String(clientId || '').toUpperCase().replace(/[^A-Z0-9_]/g, '_');
 
-  // Check direct client config resendApiKey
-  if (config && config.resendApiKey && config.resendApiKey.startsWith('re_')) {
-    return config.resendApiKey.trim();
+  // 1. Check client-specific environment variable
+  if (env) {
+    const specificEnv = env[`RESEND_KEY_${safeSlug}`] || env[`RESEND_KEY_${String(clientId || '').toUpperCase()}`];
+    if (specificEnv && String(specificEnv).trim()) return String(specificEnv).trim();
+    if (clientId === 'easeyourfiling' && env.RESEND_API_KEY_EASEYOURFILING) {
+      return String(env.RESEND_API_KEY_EASEYOURFILING).trim();
+    }
   }
 
-  // 2. Check Cloudflare KV store
+  // 2. Check direct client config resendApiKey (from Provision Client Panel)
+  if (config && config.resendApiKey && String(config.resendApiKey).trim().startsWith('re_')) {
+    return String(config.resendApiKey).trim();
+  }
+
+  // 3. Check Cloudflare KV store for client-specific Resend key
   if (env && env.ZENSTRO_KV) {
     try {
       const kvKey = await env.ZENSTRO_KV.get(`client_${clientId}_resend_key`);
-      if (kvKey) return kvKey;
+      if (kvKey && String(kvKey).trim()) return String(kvKey).trim();
     } catch (e) {}
   }
 
-  // 3. Fallback to decoded client key or default studio key
+  // 4. Fallback to decoded built-in client key
   if (config && config.keyB64) {
     try {
       return atob(config.keyB64);
     } catch (e) {}
+  }
+
+  // 5. Fallback to global studio Resend API key (used by zenstro / zenstro-in)
+  if (env && env.RESEND_API_KEY) {
+    return String(env.RESEND_API_KEY).trim();
   }
 
   try {
