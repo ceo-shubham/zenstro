@@ -65,7 +65,7 @@ export async function onRequestPost(context) {
     const fromEmailOnly = (from.match(/<([^>]+)>/)?.[1] || from).trim();
     const resendApiKey = (env && env.RESEND_API_KEY) || '';
 
-    // Build crisp light-theme HTML and Plain Text payload with visible Sender DP & corporate signature
+    // Build crisp light-theme HTML and Plain Text payload with corporate signature
     const formattedHtml = `
       <!DOCTYPE html>
       <html>
@@ -77,21 +77,6 @@ export async function onRequestPost(context) {
       </head>
       <body style="margin:0; padding:24px 16px; background:#ffffff; background-color:#ffffff; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; color:#1f2937;">
         <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:640px; margin:0 auto; background:#ffffff; background-color:#ffffff; border:1px solid #e5e7eb; border-radius:10px; overflow:hidden;">
-          <tr>
-            <td style="padding:16px 28px; background:#ffffff; background-color:#ffffff; border-bottom:1px solid #f1f5f9;">
-              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
-                <tr>
-                  <td width="44" valign="middle" style="padding-right:12px;">
-                    <img src="${senderDpUrl}" alt="${escapeHtml(fromDisplayName)}" width="40" height="40" style="display:block; width:40px; height:40px; border-radius:50%; object-fit:cover; background:#ffffff; border:1px solid #e5e7eb;" />
-                  </td>
-                  <td valign="middle">
-                    <div style="font-size:14px; font-weight:700; color:#111827; line-height:1.3;">${escapeHtml(fromDisplayName)}</div>
-                    <div style="font-size:12px; color:#4b5563; line-height:1.4;">&lt;${escapeHtml(fromEmailOnly)}&gt; &bull; ${escapeHtml(brandDomain)}</div>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
           <tr>
             <td style="padding:24px 28px 24px; background:#ffffff; background-color:#ffffff; color:#111827; font-size:15px; line-height:1.7; white-space:pre-wrap; word-break:break-word;">
 ${escapeHtml(message)}
